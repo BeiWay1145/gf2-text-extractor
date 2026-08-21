@@ -6,13 +6,32 @@
 
 ### 计划中（TODO）
 
-- 深度提取 AssetBundle 文本（Utage 剧本 → 非自机角色本人台词）
 - 语音音频（ACB → wav）提取与试听
 - 按章节还原完整剧情脚本
 - 多语言一键切换完善
 - 阅读器导出 Markdown/CSV
 - 剧情时间线可视化
 - 增量解包（仅重解析变化的表）
+
+## [0.3.0] - 2025-XX-XX
+
+### Fixed
+
+- **修复角色文本渲染 bug**：打开角色/NPC 后分区（场景语音/好感语音/日志/剧情出场）不再为空——`makeSection` 初始即渲染全部内容，搜索时再过滤；折叠展开恢复正常
+
+### Added
+
+- **`utage` 子命令**：深度提取 AssetBundle 剧本（TODO 第一项）
+  - 扫描 AssetBundle（XOR 解密 + UnityPy 解析）→ 定位 3D 演出 `DialogueTask`
+  - 提取 `Groupid` → 关联 `DialoguePageData` → 输出**说话人标注**的完整台词
+  - 产出：`utage剧本_3d演出.json`（40 个场景）+ `对话组全集.json`（1611 组 / 2269 行 / 156 说话人）
+  - 需 Python + UnityPy（安装：`pip install --index-url http://pypi.tuna.tsinghua.edu.cn/simple UnityPy`）
+- **蓝雪球深度剧情档案**：旁白 194 条 / 提及 249 条 / 剧情上下文 206 条 / 关联角色（茧等）台词
+  - 调研结论：蓝雪球本人台词不在本地缓存数据中（其剧情资源未下载/未更新）
+
+### Changed
+
+- `utage_extract.py` 独立脚本加入仓库（`tools/`）
 
 ## [0.2.0] - 2025-XX-XX
 
@@ -54,4 +73,5 @@
 | 版本 | 状态 |
 |---|---|
 | 0.1.0 | ✅ 已发布（GitHub Release v0.1.0） |
-| 0.2.0 | ✅ 已发布（本版） |
+| 0.2.0 | ✅ 已发布（GitHub Release v0.2.0） |
+| 0.3.0 | ✅ 已发布（GitHub Release v0.3.0） |
