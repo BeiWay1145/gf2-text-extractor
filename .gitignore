@@ -1,0 +1,8 @@
+node_modules/
+.npm-cache/
+sea-prep.blob
+sea-config.json
+*.log
+.DS_Store
+Thumbs.db
+*.exe
