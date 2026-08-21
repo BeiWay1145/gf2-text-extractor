@@ -18,13 +18,20 @@
   #searchBox { flex: 1; min-width: 240px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font-size: 14px; }
   #searchBox:focus { outline: none; border-color: var(--accent); }
   main { flex: 1; display: flex; overflow: hidden; }
-  #sidebar { width: 280px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 8px; }
-  #sidebar .sec { margin: 10px 4px 4px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: 1px; }
-  #sidebar .item { padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+  #sidebar { width: 300px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 8px; display: flex; flex-direction: column; }
+  #sidebar .group { margin: 4px 0; }
+  #sidebar .group-head { padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; color: var(--accent); display: flex; justify-content: space-between; align-items: center; user-select: none; }
+  #sidebar .group-head:hover { background: var(--hover); }
+  #sidebar .group-head .caret { transition: transform .15s; font-size: 10px; }
+  #sidebar .group.collapsed .caret { transform: rotate(-90deg); }
+  #sidebar .group.collapsed .group-body { display: none; }
+  #sidebar .item { padding: 7px 10px 7px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
   #sidebar .item:hover { background: var(--hover); }
   #sidebar .item.active { background: var(--accent); color: #1a1e33; font-weight: bold; }
   #sidebar .item .cnt { font-size: 11px; color: var(--dim); }
   #sidebar .item.active .cnt { color: #1a1e33; }
+  #roleFilter { width: 100%; margin-bottom: 8px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font-size: 13px; }
+  #roleFilter:focus { outline: none; border-color: var(--accent); }
   #content { flex: 1; overflow-y: auto; padding: 20px 24px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; }
   .card h2 { font-size: 16px; color: var(--accent); margin-bottom: 8px; }
@@ -37,16 +44,12 @@
   .search-hit:hover { background: var(--hover); }
   .search-hit .id { color: var(--dim); font-size: 11px; margin-right: 8px; }
   .empty { color: var(--dim); text-align: center; padding: 40px; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
-  .tab { padding: 6px 14px; border-radius: 20px; cursor: pointer; font-size: 13px; background: var(--panel2); border: 1px solid var(--line); color: var(--dim); }
-  .tab.active { background: var(--accent); color: #1a1e33; font-weight: bold; border-color: var(--accent); }
   .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; background: var(--panel2); color: var(--dim); margin-left: 6px; }
   mark { background: var(--accent); color: #1a1e33; padding: 0 2px; border-radius: 2px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-  .gcard { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; cursor: pointer; transition: border-color .15s; }
-  .gcard:hover { border-color: var(--accent); }
-  .gcard h3 { font-size: 15px; color: var(--accent); margin-bottom: 6px; }
-  .gcard p { font-size: 13px; color: var(--dim); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .scope-search { margin-bottom: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .scope-search input { flex: 1; min-width: 200px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font-size: 14px; }
+  .scope-search input:focus { outline: none; border-color: var(--accent); }
+  .scope-search .hint { color: var(--dim); font-size: 12px; }
   ::-webkit-scrollbar { width: 8px; }
   ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
 </style>
@@ -58,14 +61,19 @@
   <input id="searchBox" type="text" placeholder="🔍 全文搜索（46 万条文本）…" />
 </header>
 <main>
-  <div id="sidebar"></div>
+  <div id="sidebar">
+    <input id="roleFilter" type="text" placeholder="🔍 筛选角色名…" />
+    <div id="sideGroups"></div>
+  </div>
   <div id="content"><div class="empty">选择左侧角色，或使用顶部搜索框进行全文搜索</div></div>
 </main>
 
 <script>
 const $ = sel => document.querySelector(sel);
-const sidebar = $('#sidebar'), content = $('#content'), searchBox = $('#searchBox');
+const sidebar = $('#sidebar'), content = $('#content'), searchBox = $('#searchBox'), roleFilter = $('#roleFilter'), sideGroups = $('#sideGroups');
 let index = null;
+// 当前打开的"详情数据"（用于范围搜索）
+let currentView = null; // { kind: 'role'|'npc', title, sections: [{title, count, htmls: [{html, raw}]}] }
 
 // ---- 加载索引 ----
 async function loadIndex() {
@@ -74,23 +82,68 @@ async function loadIndex() {
   $('#statLine').textContent = `${index.roles.length} 名自机角色 · ${index.npcs.length} 名NPC · ${index.totalTexts.toLocaleString()} 条文本`;
   renderSidebar();
 }
-// ---- 侧栏 ----
-function renderSidebar(filter = '') {
-  const q = filter.toLowerCase();
-  let html = '';
-  html += `<div class="sec">✦ 自机角色 (${index.roles.length})</div>`;
-  for (const r of index.roles) {
-    if (q && !r.name.toLowerCase().includes(q) && !r.code.toLowerCase().includes(q)) continue;
-    html += `<div class="item" data-kind="role" data-id="${r.gunId}" onclick="openRole('${r.gunId}')">
-      ${esc(r.name)} <span class="cnt">${r.code}</span></div>`;
-  }
-  html += `<div class="sec">👥 NPC (${index.npcs.length})</div>`;
-  for (const n of index.npcs) {
-    if (q && !n.name.toLowerCase().includes(q)) continue;
-    html += `<div class="item" data-kind="npc" data-name="${esc(n.name)}" onclick="openNpc('${esc(n.name)}')">
-      ${esc(n.name)} <span class="cnt">${n.dialogueCount}</span></div>`;
-  }
-  sidebar.innerHTML = html;
+// ---- 侧栏（分组 + 过滤 + 折叠） ----
+function renderSidebar() {
+  const q = roleFilter.value.trim().toLowerCase();
+  const roleHtml = index.roles
+    .filter(r => !q || r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q))
+    .map(r => `<div class="item" data-kind="role" data-id="${r.gunId}" onclick="openRole('${r.gunId}')">${esc(r.name)} <span class="cnt">${r.code}</span></div>`)
+    .join('');
+  const npcHtml = index.npcs
+    .filter(n => !q || n.name.toLowerCase().includes(q))
+    .map(n => `<div class="item" data-kind="npc" data-name="${esc(n.name)}" onclick="openNpc('${esc(n.name)}')">${esc(n.name)} <span class="cnt">${n.dialogueCount}</span></div>`)
+    .join('');
+  sideGroups.innerHTML = `
+    <div class="group" id="group-role">
+      <div class="group-head" onclick="toggleGroup('group-role')">
+        <span>✦ 自机角色 (${index.roles.length})</span><span class="caret">▼</span>
+      </div>
+      <div class="group-body">${roleHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
+    </div>
+    <div class="group" id="group-npc">
+      <div class="group-head" onclick="toggleGroup('group-npc')">
+        <span>👥 NPC (${index.npcs.length})</span><span class="caret">▼</span>
+      </div>
+      <div class="group-body">${npcHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
+    </div>`;
+  // 保持选中态
+  if (currentView && currentView.kind === 'role') setActive('role', currentView.roleId);
+  if (currentView && currentView.kind === 'npc') setActive('npc', currentView.npcName);
+}
+function toggleGroup(id) {
+  const g = document.getElementById(id);
+  g.classList.toggle('collapsed');
+}
+// ---- 范围搜索（当前角色/NPC 文本内过滤） ----
+let scopeTimer = null;
+function addScopeSearch(placeholder) {
+  const div = document.createElement('div');
+  div.className = 'scope-search';
+  div.innerHTML = `<input type="text" placeholder="${placeholder}" /><span class="hint"></span>`;
+  const input = div.querySelector('input');
+  const hint = div.querySelector('.hint');
+  input.addEventListener('input', () => {
+    clearTimeout(scopeTimer);
+    scopeTimer = setTimeout(() => applyScopeFilter(input.value.trim(), hint), 200);
+  });
+  return div;
+}
+function applyScopeFilter(q, hint) {
+  if (!currentView) return;
+  const v = currentView;
+  let total = 0, matched = 0;
+  v.sections.forEach(sec => {
+    sec.bodyEl.innerHTML = '';
+    sec.htmls.forEach(({ html, raw }) => {
+      total++;
+      if (!q || raw.includes(q)) {
+        matched++;
+        sec.bodyEl.insertAdjacentHTML('beforeend', q ? highlight(html, q) : html);
+      }
+    });
+    sec.el.style.display = sec.bodyEl.children.length > 0 ? '' : 'none';
+  });
+  if (hint) hint.textContent = q ? `匹配 ${matched} / ${total} 条` : '';
 }
 // ---- 角色详情 ----
 async function openRole(gunId) {
@@ -98,31 +151,53 @@ async function openRole(gunId) {
   const r = await fetch(`/api/role?id=${gunId}`);
   const { role, timeline } = await r.json();
   if (!role) { content.innerHTML = '<div class="empty">角色不存在</div>'; return; }
-  let html = `<div class="card">
-    <h2>${esc(role.name)} <span class="badge">${esc(role.type || '')}</span> <span class="badge">${esc(role.code)}</span></h2>
+  const scope = addScopeSearch('🔍 在当前角色文本中搜索…');
+  content.innerHTML = '';
+  content.appendChild(scope);
+  const sections = [];
+
+  const headCard = document.createElement('div');
+  headCard.className = 'card';
+  headCard.innerHTML = `<h2>${esc(role.name)} <span class="badge">${esc(role.type || '')}</span> <span class="badge">${esc(role.code)}</span></h2>
     <div class="meta">gunId: ${role.gunId} · characterId: ${role.characterId}</div>
     <p><b>简介：</b>${esc(role.introduce || '无')}</p>
-    <p><b>开场台词：</b>${esc(role.dialogue || '无')}</p>
-  </div>`;
+    <p><b>开场台词：</b>${esc(role.dialogue || '无')}</p>`;
+  content.appendChild(headCard);
+
   if (role.voices && role.voices.length) {
-    html += `<div class="card"><h2>🎙 场景语音 (${role.voices.length})</h2>` +
-      role.voices.map(v => `<div class="line">${esc(v)}</div>`).join('') + `</div>`;
+    const sec = makeSection('🎙 场景语音', role.voices.map(t => ({ raw: t, html: `<div class="line">${esc(t)}</div>` })));
+    content.appendChild(sec.el); sections.push(sec);
   }
   if (role.loveVoices && role.loveVoices.length) {
-    html += `<div class="card"><h2>💕 好感语音 (${role.loveVoices.length})</h2>` +
-      role.loveVoices.map(v => `<div class="line"><span class="speaker">${esc(v.title)}</span>${esc(v.content)}</div>`).join('') + `</div>`;
+    const sec = makeSection('💕 好感语音', role.loveVoices.map(v => ({ raw: v.content, html: `<div class="line"><span class="speaker">${esc(v.title)}</span>${esc(v.content)}</div>` })));
+    content.appendChild(sec.el); sections.push(sec);
   }
   if (role.dailies && role.dailies.length) {
-    html += `<div class="card"><h2>📔 日志 (${role.dailies.length})</h2>` +
-      role.dailies.map(v => `<div class="line"><span class="speaker">${esc(v.title)}</span>${esc(v.content)}</div>`).join('') + `</div>`;
+    const sec = makeSection('📔 日志', role.dailies.map(v => ({ raw: v.content, html: `<div class="line"><span class="speaker">${esc(v.title)}</span>${esc(v.content)}</div>` })));
+    content.appendChild(sec.el); sections.push(sec);
   }
   if (timeline && timeline.lines) {
-    html += `<div class="card"><h2>📜 剧情出场 (${timeline.lines.length} 条)</h2>` +
-      timeline.lines.slice(0, 500).map(l =>
-        `<div class="line"><span class="speaker">${l.method === 'speaker' ? '🗣' : '↪'}</span>${esc(l.text)}<span class="src">${l.src} · id:${l.id}</span></div>`
-      ).join('') + `</div>`;
+    const sec = makeSection('📜 剧情出场', timeline.lines.map(l => ({
+      raw: l.text,
+      html: `<div class="line"><span class="speaker">${l.method === 'speaker' ? '🗣' : '↪'}</span>${esc(l.text)}<span class="src">${l.src} · id:${l.id}</span></div>`,
+    })));
+    content.appendChild(sec.el); sections.push(sec);
   }
-  content.innerHTML = html;
+  currentView = { kind: 'role', roleId: gunId, sections };
+}
+function makeSection(title, htmls) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  const head = document.createElement('h2');
+  const countEl = document.createElement('span');
+  countEl.className = 'badge';
+  countEl.textContent = htmls.length;
+  head.innerHTML = title + ' ';
+  head.appendChild(countEl);
+  const bodyEl = document.createElement('div');
+  el.appendChild(head);
+  el.appendChild(bodyEl);
+  return { el, bodyEl, countEl, htmls };
 }
 // ---- NPC 详情 ----
 async function openNpc(name) {
@@ -130,21 +205,29 @@ async function openNpc(name) {
   const r = await fetch(`/api/npc?name=${encodeURIComponent(name)}`);
   const { npc } = await r.json();
   if (!npc) { content.innerHTML = '<div class="empty">NPC 不存在</div>'; return; }
-  let html = `<div class="card">
-    <h2>👥 ${esc(npc.name)} <span class="badge">NPC</span></h2>
+  const scope = addScopeSearch('🔍 在当前 NPC 对话中搜索…');
+  content.innerHTML = '';
+  content.appendChild(scope);
+  const sections = [];
+  const headCard = document.createElement('div');
+  headCard.className = 'card';
+  headCard.innerHTML = `<h2>👥 ${esc(npc.name)} <span class="badge">NPC</span></h2>
     <div class="meta">对话数: ${npc.dialogueCount}</div>
-    <p>${esc(npc.note || '')}</p>
-  </div>`;
-  html += `<div class="card"><h2>💬 对话 (${npc.dialogues.length})</h2>` +
-    npc.dialogues.map(d => `<div class="line"><span class="speaker">${esc(d.speaker)}</span>${esc(d.text)}<span class="src">组:${d.groupId} · id:${d.id}</span></div>`).join('') + `</div>`;
-  content.innerHTML = html;
+    <p>${esc(npc.note || '')}</p>`;
+  content.appendChild(headCard);
+  const sec = makeSection('💬 对话', npc.dialogues.map(d => ({
+    raw: d.text,
+    html: `<div class="line"><span class="speaker">${esc(d.speaker)}</span>${esc(d.text)}<span class="src">组:${d.groupId} · id:${d.id}</span></div>`,
+  })));
+  content.appendChild(sec.el); sections.push(sec);
+  currentView = { kind: 'npc', npcName: name, sections };
 }
-// ---- 搜索 ----
+// ---- 全文搜索 ----
 let searchTimer = null;
 searchBox.addEventListener('input', () => {
   clearTimeout(searchTimer);
   const q = searchBox.value.trim();
-  if (q.length < 2) { if (index) renderSidebar(); return; }
+  if (q.length < 2) { renderSidebar(); return; }
   searchTimer = setTimeout(() => doSearch(q), 300);
 });
 async function doSearch(q) {
@@ -153,18 +236,24 @@ async function doSearch(q) {
   if (!data.results) { content.innerHTML = '<div class="empty">搜索失败</div>'; return; }
   const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
   const hi = s => esc(s).replace(re, m => `<mark>${m}</mark>`);
+  currentView = null;
   content.innerHTML = `<div class="card"><h2>🔍 搜索结果: ${data.total.toLocaleString()} 条${data.truncated ? '（已截断，仅显示前 500）' : ''}</h2></div>` +
     data.results.map(x => `<div class="search-hit"><span class="id">#${x.Id}</span>${hi(x.Content)}</div>`).join('');
-  renderSidebar('');
 }
 // ---- 工具 ----
+function highlight(html, q) {
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
+  // 只对文本部分高亮（简单起见直接处理，会略伤 HTML 属性但可接受）
+  return html.replace(/>([^<]*)</g, (m, txt) => '>' + txt.replace(re, mm => `<mark>${mm}</mark>`) + '<');
+}
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function setActive(kind, id) {
-  document.querySelectorAll('#sidebar .item').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('#sideGroups .item').forEach(el => el.classList.remove('active'));
   const sel = kind === 'role' ? `[data-kind="role"][data-id="${id}"]` : `[data-kind="npc"][data-name="${esc(id)}"]`;
   const el = document.querySelector(sel);
   if (el) el.classList.add('active');
 }
+roleFilter.addEventListener('input', renderSidebar);
 loadIndex();
 </script>
 </body>

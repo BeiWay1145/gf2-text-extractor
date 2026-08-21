@@ -2,9 +2,9 @@
 
 《少女前线2：追放》（Girls' Frontline 2: Exilium）游戏文本提取器 —— 零依赖、单文件、跨平台（Node.js / Windows exe）。
 
-从游戏本地数据中直接解包 **46 万+ 条简体中文文本**，自动生成：角色档案、NPC 对话档案、角色剧情时间线，并内置本地阅读器（全文搜索 + 角色导航）。
+从游戏本地数据中直接解包 **46 万+ 条简体中文文本**，自动生成：角色档案、NPC 对话档案、角色剧情时间线，并内置本地阅读器（全文搜索 + 角色导航 + 当前角色范围搜索）。
 
-> ⚠️ 仅用于个人学习与研究目的。请勿将提取内容用于商业用途或公开传播。游戏版权归 [散爆网络](https://sunborngroup.com/) 所有。
+> ⚠️ 仅用于个人学习与研究目的。请勿将提取内容用于商业用途或公开传播。游戏版权归 [散爆网络](https://sunborngame.com/) 所有。
 
 ---
 
@@ -12,6 +12,7 @@
 
 | 命令 | 产出 |
 |---|---|
+| `auto` | **默认**：自动探测游戏目录 → 解包（Data 未变化时秒开缓存）→ 启动阅读器 |
 | `story` | 全量文本表（`LangPackageTable`：剧情/台词/UI/系统文本，46 万+ 条） |
 | `roles` | 64 名自机角色档案（名字/类型/简介/台词/好感语音/日志） |
 | `npc` | NPC 对话档案（DialoguePage 带说话人标注，156 名说话人） |
@@ -20,18 +21,32 @@
 | `ab` | AssetBundle 解密（XOR → 标准 UnityFS） |
 | `all` | 完整管线（story + roles + npc + timeline） |
 
-**内置阅读器** `gf2-reader.js`：启动本地 Web 服务，46 万条全文搜索 + 角色/NPC 导航 + 剧情浏览。
+**内置阅读器**（`gf2-reader.js` / exe 内嵌）：
+- 全文搜索：46 万条文本即时检索（高亮）
+- 侧栏导航：自机角色 / NPC **分组折叠** + **角色名筛选**
+- 范围搜索：**当前角色/NPC 文本内搜索**（语音/好感语音/日志/剧情出场实时过滤）
+- 剧情浏览：章节组织 + 剧情计划
 
 ---
 
 ## 🚀 快速开始
 
-### 方式一：Windows exe（免安装）
+### 方式一：Windows exe（免安装，推荐）
 
-下载 `gf2-text-extractor-win-x64.exe`，在命令行运行：
+下载 `gf2-text-extractor-win-x64.exe`，**直接双击**：
+
+- 自动探测游戏 Data 目录（自动向上查找 6 层）
+- 首次运行：完整解包（约 1~3 分钟）→ 自动打开阅读器
+- 之后运行：检测到游戏数据未变化 → **秒开缓存**，直接进入阅读器
+- 游戏更新后首次运行：自动重新解包
+- 想强制重解：命令行加 `--force`
 
 ```bat
-gf2-text-extractor-win-x64.exe all --data "D:\Game\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\Data"
+:: 指定游戏目录运行
+gf2-text-extractor-win-x64.exe --data "D:\Game\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\Data"
+
+:: 强制重新解包
+gf2-text-extractor-win-x64.exe --force
 ```
 
 ### 方式二：Node.js（跨平台）
@@ -42,13 +57,13 @@ gf2-text-extractor-win-x64.exe all --data "D:\Game\GF2Exilium\GF2 Game\GF2_Exili
 git clone https://github.com/BeiWay1145/gf2-text-extractor.git
 cd gf2-text-extractor
 
-# 完整解包
-node gf2-text-extractor.js all --data "D:\Game\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\Data"
+# 自动模式（解包 + 阅读器）
+node gf2-text-extractor.js
 
 # 只提取文本表
 node gf2-text-extractor.js story --data "游戏Data目录"
 
-# 启动阅读器
+# 启动独立阅读器
 node gf2-reader.js
 ```
 
@@ -78,12 +93,16 @@ node gf2-reader.js
 ```
 gf2_export/
 ├── LangPackageTableCnData.json      全量文本表（46万+条）
+├── 全量文本表_46万.json             阅读器别名（同数据）
 ├── 角色档案_全.json                  64名角色档案
 ├── 角色_<id>_<名字>.json            单角色档案
 ├── NPC对话档案_DialoguePage.json    156名说话人对话
 ├── 角色剧情时间线_全.json            64名角色出场台词
-└── ...（--lang Jajp/Enus 可提取其他语言）
+└── .gf2_manifest.json               缓存清单（size+mtime 比对用）
 ```
+
+> 💡 缓存机制：`auto` 模式会记录 Table 目录全部 `.bytes` 文件的 size/mtime 到
+> `.gf2_manifest.json`。下次运行若 Data 未变化，跳过解包直接启动阅读器。
 
 ## 🔍 阅读器
 
@@ -93,8 +112,9 @@ node gf2-reader.js [数据目录] [端口]
 ```
 
 功能：
-- 左侧角色/NPC 导航
-- 角色档案：简介、语音、好感语音、日志、剧情出场
+- 左侧栏：自机角色 / NPC 两组，**可折叠**；顶部输入框**实时筛选角色名**
+- 角色档案：简介、语音、好感语音、日志、剧情出场（每个分区独立计数）
+- **范围搜索**：打开角色/NPC 后，页内搜索栏过滤该角色全部文本（实时、高亮、显示匹配数）
 - 顶部搜索框：46 万条文本全文搜索（高亮）
 
 ---
@@ -111,6 +131,22 @@ node gf2-reader.js [数据目录] [端口]
 
 ---
 
+## 🧭 更新日志
+
+见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 🗺 TODO（Roadmap）
+
+- [ ] **深度提取 AssetBundle 文本**：解析 Utage 剧本，提取蓝雪球等非自机角色的**本人台词**（当前仅提及/旁白）
+- [ ] 语音音频（ACB → wav）提取与角色语音试听
+- [ ] 按章节还原完整剧情脚本（AvgData/AvgPlot + 台词排序 → 可读剧本）
+- [ ] 多语言支持完善（Jajp/Enus 等一键切换）
+- [ ] 阅读器：导出当前角色文本为 Markdown/CSV
+- [ ] 阅读器：剧情时间线可视化（章节进度条）
+- [ ] 增量解包：仅重新解析变化的表（当前为全量缓存比对）
+
+---
+
 ## 📄 License
 
 [MIT](LICENSE)
@@ -120,3 +156,13 @@ node gf2-reader.js [数据目录] [端口]
 - [GF2AssetBundleDecryption](https://github.com/nijinekoyo/GF2AssetBundleDecryption) — 解密思路
 - [GF2Decrypter](https://github.com/66hh/GF2Decrypter) — 数据参考
 - [GF2ExiliumData](https://github.com/66hh/GF2ExiliumData) — 数据参考
+
+---
+
+## ⚡ Powered by
+
+本项目为 **Vibe Coding** 产物，由 AI 辅助开发：
+
+- 推理模型：**DeepSeek V4 Flash**
+- 开发框架：**DeepSeek Harness**（DSH EAC）
+- 全程通过自然语言交互驱动：需求 → 调研 → 实现 → 验证 → 发布
