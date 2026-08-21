@@ -217,6 +217,12 @@ async function cmdStory(opts) {
     const out = path.join(opts.out, f.replace(/\.bytes$/, '.json'));
     fs.writeFileSync(out, JSON.stringify(data), 'utf8');
     console.log('✔ ' + f + ' → ' + data.length + ' 条 → ' + out);
+    // 阅读器别名：全量文本表_46万.json（只有 Data 主表）
+    if (f.endsWith('Data.bytes')) {
+      const alias = path.join(opts.out, '全量文本表_46万.json');
+      fs.writeFileSync(alias, JSON.stringify(data), 'utf8');
+      console.log('✔ 别名 → ' + alias);
+    }
   }
 }
 
@@ -431,10 +437,185 @@ async function cmdAll(opts) {
   console.log('输出目录: ' + opts.out);
 }
 
+/* ================= 内嵌阅读器 ================= */
+// 内嵌 reader_index.html（SEA 打包时仅主文件会被打包，因此 HTML 以字符串形式内嵌）
+const EMBEDDED_HTML = "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>GF2 追放 · 文本阅读器</title>\n<style>\n  :root {\n    --bg: #0f1220; --panel: #1a1e33; --panel2: #232946;\n    --text: #e8eaf6; --dim: #9aa3c7; --accent: #f0af14;\n    --line: #2c3352; --hover: #2b3154;\n  }\n  * { margin: 0; padding: 0; box-sizing: border-box; }\n  body { font-family: \"Microsoft YaHei\", \"PingFang SC\", sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; }\n  header { background: var(--panel); padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }\n  header h1 { font-size: 18px; color: var(--accent); }\n  header .sub { color: var(--dim); font-size: 12px; }\n  #searchBox { flex: 1; min-width: 240px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font-size: 14px; }\n  #searchBox:focus { outline: none; border-color: var(--accent); }\n  main { flex: 1; display: flex; overflow: hidden; }\n  #sidebar { width: 280px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 8px; }\n  #sidebar .sec { margin: 10px 4px 4px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: 1px; }\n  #sidebar .item { padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }\n  #sidebar .item:hover { background: var(--hover); }\n  #sidebar .item.active { background: var(--accent); color: #1a1e33; font-weight: bold; }\n  #sidebar .item .cnt { font-size: 11px; color: var(--dim); }\n  #sidebar .item.active .cnt { color: #1a1e33; }\n  #content { flex: 1; overflow-y: auto; padding: 20px 24px; }\n  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; }\n  .card h2 { font-size: 16px; color: var(--accent); margin-bottom: 8px; }\n  .card .meta { color: var(--dim); font-size: 12px; margin-bottom: 10px; }\n  .card p { line-height: 1.7; font-size: 14px; margin-bottom: 6px; }\n  .line { padding: 8px 12px; border-radius: 6px; margin: 4px 0; border-left: 3px solid var(--line); background: var(--panel2); line-height: 1.6; font-size: 14px; }\n  .line .speaker { color: var(--accent); font-weight: bold; margin-right: 8px; }\n  .line .src { color: var(--dim); font-size: 11px; margin-left: 8px; }\n  .search-hit { padding: 10px 12px; border-bottom: 1px solid var(--line); line-height: 1.6; font-size: 13px; cursor: pointer; }\n  .search-hit:hover { background: var(--hover); }\n  .search-hit .id { color: var(--dim); font-size: 11px; margin-right: 8px; }\n  .empty { color: var(--dim); text-align: center; padding: 40px; }\n  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }\n  .tab { padding: 6px 14px; border-radius: 20px; cursor: pointer; font-size: 13px; background: var(--panel2); border: 1px solid var(--line); color: var(--dim); }\n  .tab.active { background: var(--accent); color: #1a1e33; font-weight: bold; border-color: var(--accent); }\n  .badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; background: var(--panel2); color: var(--dim); margin-left: 6px; }\n  mark { background: var(--accent); color: #1a1e33; padding: 0 2px; border-radius: 2px; }\n  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }\n  .gcard { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; cursor: pointer; transition: border-color .15s; }\n  .gcard:hover { border-color: var(--accent); }\n  .gcard h3 { font-size: 15px; color: var(--accent); margin-bottom: 6px; }\n  .gcard p { font-size: 13px; color: var(--dim); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }\n  ::-webkit-scrollbar { width: 8px; }\n  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }\n</style>\n</head>\n<body>\n<header>\n  <h1>🔫 GF2 追放 · 文本阅读器</h1>\n  <span class=\"sub\" id=\"statLine\">加载中…</span>\n  <input id=\"searchBox\" type=\"text\" placeholder=\"🔍 全文搜索（46 万条文本）…\" />\n</header>\n<main>\n  <div id=\"sidebar\"></div>\n  <div id=\"content\"><div class=\"empty\">选择左侧角色，或使用顶部搜索框进行全文搜索</div></div>\n</main>\n\n<script>\nconst $ = sel => document.querySelector(sel);\nconst sidebar = $('#sidebar'), content = $('#content'), searchBox = $('#searchBox');\nlet index = null;\n\n// ---- 加载索引 ----\nasync function loadIndex() {\n  const r = await fetch('/api/index');\n  index = await r.json();\n  $('#statLine').textContent = `${index.roles.length} 名自机角色 · ${index.npcs.length} 名NPC · ${index.totalTexts.toLocaleString()} 条文本`;\n  renderSidebar();\n}\n// ---- 侧栏 ----\nfunction renderSidebar(filter = '') {\n  const q = filter.toLowerCase();\n  let html = '';\n  html += `<div class=\"sec\">✦ 自机角色 (${index.roles.length})</div>`;\n  for (const r of index.roles) {\n    if (q && !r.name.toLowerCase().includes(q) && !r.code.toLowerCase().includes(q)) continue;\n    html += `<div class=\"item\" data-kind=\"role\" data-id=\"${r.gunId}\" onclick=\"openRole('${r.gunId}')\">\n      ${esc(r.name)} <span class=\"cnt\">${r.code}</span></div>`;\n  }\n  html += `<div class=\"sec\">👥 NPC (${index.npcs.length})</div>`;\n  for (const n of index.npcs) {\n    if (q && !n.name.toLowerCase().includes(q)) continue;\n    html += `<div class=\"item\" data-kind=\"npc\" data-name=\"${esc(n.name)}\" onclick=\"openNpc('${esc(n.name)}')\">\n      ${esc(n.name)} <span class=\"cnt\">${n.dialogueCount}</span></div>`;\n  }\n  sidebar.innerHTML = html;\n}\n// ---- 角色详情 ----\nasync function openRole(gunId) {\n  setActive('role', gunId);\n  const r = await fetch(`/api/role?id=${gunId}`);\n  const { role, timeline } = await r.json();\n  if (!role) { content.innerHTML = '<div class=\"empty\">角色不存在</div>'; return; }\n  let html = `<div class=\"card\">\n    <h2>${esc(role.name)} <span class=\"badge\">${esc(role.type || '')}</span> <span class=\"badge\">${esc(role.code)}</span></h2>\n    <div class=\"meta\">gunId: ${role.gunId} · characterId: ${role.characterId}</div>\n    <p><b>简介：</b>${esc(role.introduce || '无')}</p>\n    <p><b>开场台词：</b>${esc(role.dialogue || '无')}</p>\n  </div>`;\n  if (role.voices && role.voices.length) {\n    html += `<div class=\"card\"><h2>🎙 场景语音 (${role.voices.length})</h2>` +\n      role.voices.map(v => `<div class=\"line\">${esc(v)}</div>`).join('') + `</div>`;\n  }\n  if (role.loveVoices && role.loveVoices.length) {\n    html += `<div class=\"card\"><h2>💕 好感语音 (${role.loveVoices.length})</h2>` +\n      role.loveVoices.map(v => `<div class=\"line\"><span class=\"speaker\">${esc(v.title)}</span>${esc(v.content)}</div>`).join('') + `</div>`;\n  }\n  if (role.dailies && role.dailies.length) {\n    html += `<div class=\"card\"><h2>📔 日志 (${role.dailies.length})</h2>` +\n      role.dailies.map(v => `<div class=\"line\"><span class=\"speaker\">${esc(v.title)}</span>${esc(v.content)}</div>`).join('') + `</div>`;\n  }\n  if (timeline && timeline.lines) {\n    html += `<div class=\"card\"><h2>📜 剧情出场 (${timeline.lines.length} 条)</h2>` +\n      timeline.lines.slice(0, 500).map(l =>\n        `<div class=\"line\"><span class=\"speaker\">${l.method === 'speaker' ? '🗣' : '↪'}</span>${esc(l.text)}<span class=\"src\">${l.src} · id:${l.id}</span></div>`\n      ).join('') + `</div>`;\n  }\n  content.innerHTML = html;\n}\n// ---- NPC 详情 ----\nasync function openNpc(name) {\n  setActive('npc', name);\n  const r = await fetch(`/api/npc?name=${encodeURIComponent(name)}`);\n  const { npc } = await r.json();\n  if (!npc) { content.innerHTML = '<div class=\"empty\">NPC 不存在</div>'; return; }\n  let html = `<div class=\"card\">\n    <h2>👥 ${esc(npc.name)} <span class=\"badge\">NPC</span></h2>\n    <div class=\"meta\">对话数: ${npc.dialogueCount}</div>\n    <p>${esc(npc.note || '')}</p>\n  </div>`;\n  html += `<div class=\"card\"><h2>💬 对话 (${npc.dialogues.length})</h2>` +\n    npc.dialogues.map(d => `<div class=\"line\"><span class=\"speaker\">${esc(d.speaker)}</span>${esc(d.text)}<span class=\"src\">组:${d.groupId} · id:${d.id}</span></div>`).join('') + `</div>`;\n  content.innerHTML = html;\n}\n// ---- 搜索 ----\nlet searchTimer = null;\nsearchBox.addEventListener('input', () => {\n  clearTimeout(searchTimer);\n  const q = searchBox.value.trim();\n  if (q.length < 2) { if (index) renderSidebar(); return; }\n  searchTimer = setTimeout(() => doSearch(q), 300);\n});\nasync function doSearch(q) {\n  const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&max=500`);\n  const data = await r.json();\n  if (!data.results) { content.innerHTML = '<div class=\"empty\">搜索失败</div>'; return; }\n  const re = new RegExp(q.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\const EMBEDDED_HTML = __EMBEDDED_HTML__;'), 'g');\n  const hi = s => esc(s).replace(re, m => `<mark>${m}</mark>`);\n  content.innerHTML = `<div class=\"card\"><h2>🔍 搜索结果: ${data.total.toLocaleString()} 条${data.truncated ? '（已截断，仅显示前 500）' : ''}</h2></div>` +\n    data.results.map(x => `<div class=\"search-hit\"><span class=\"id\">#${x.Id}</span>${hi(x.Content)}</div>`).join('');\n  renderSidebar('');\n}\n// ---- 工具 ----\nfunction esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;'); }\nfunction setActive(kind, id) {\n  document.querySelectorAll('#sidebar .item').forEach(el => el.classList.remove('active'));\n  const sel = kind === 'role' ? `[data-kind=\"role\"][data-id=\"${id}\"]` : `[data-kind=\"npc\"][data-name=\"${esc(id)}\"]`;\n  const el = document.querySelector(sel);\n  if (el) el.classList.add('active');\n}\nloadIndex();\n</script>\n</body>\n</html>\n";
+
+// 启动内嵌 HTTP 阅读器（无依赖）
+function startReader(outDir, port) {
+  const http = require('http');
+  const cache = {};
+  function loadJson(name) {
+    if (cache[name]) return cache[name];
+    const p = path.join(outDir, name);
+    if (!fs.existsSync(p)) return null;
+    try {
+      cache[name] = JSON.parse(fs.readFileSync(p, 'utf8'));
+    } catch (e) { return null; }
+    return cache[name];
+  }
+  function buildIndex() {
+    const index = { roles: [], npcs: [], totalTexts: 0 };
+    const roles = loadJson('角色档案_全.json');
+    if (roles) index.roles = roles;
+    const npcArchives = loadJson('NPC对话档案_DialoguePage.json');
+    if (npcArchives) index.npcs = npcArchives;
+    const all = loadJson('全量文本表_46万.json');
+    if (all) index.totalTexts = all.length;
+    return index;
+  }
+  function searchTexts(query, maxResults) {
+    const all = loadJson('全量文本表_46万.json');
+    if (!all) return { error: '全量文本表未找到' };
+    maxResults = maxResults || 200;
+    const results = [];
+    let re;
+    try { re = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); } catch (e) { return { total: 0, results: [] }; }
+    for (const x of all) {
+      if (!x.Content) continue;
+      if (re.test(x.Content)) {
+        results.push(x);
+        if (results.length >= maxResults) break;
+      }
+    }
+    return { total: results.length, truncated: results.length >= maxResults, results };
+  }
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    const pathname = url.pathname;
+    const sendJson = (data) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); };
+    if (pathname === '/' || pathname === '/index.html') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(EMBEDDED_HTML);
+      return;
+    }
+    if (!pathname.startsWith('/api/')) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'not found' }));
+      return;
+    }
+    const idx = buildIndex();
+    if (pathname === '/api/index') return sendJson(idx);
+    if (pathname === '/api/search') {
+      const q = url.searchParams.get('q') || '';
+      return sendJson(searchTexts(q, parseInt(url.searchParams.get('max') || '200', 10)));
+    }
+    if (pathname === '/api/role') {
+      const gunId = url.searchParams.get('id');
+      const role = idx.roles.find(r => r.gunId === gunId);
+      if (!role) return sendJson({ error: 'role not found: ' + gunId });
+      const tl = loadJson('角色剧情时间线_全.json');
+      const timeline = tl ? tl.find(t => t.gunId === gunId) : null;
+      return sendJson({ role, timeline });
+    }
+    if (pathname === '/api/npc') {
+      const name = url.searchParams.get('name');
+      const npc = idx.npcs.find(n => n.name === name);
+      if (!npc) return sendJson({ error: 'npc not found: ' + name });
+      return sendJson({ npc });
+    }
+    if (pathname === '/api/dialogue') {
+      const groupId = url.searchParams.get('gid');
+      const npc = loadJson('NPC对话档案_DialoguePage.json');
+      const lines = npc ? npc.flatMap(n => n.dialogues).filter(d => String(d.groupId) === groupId) : [];
+      return sendJson({ groupId, lines });
+    }
+    if (pathname === '/api/story') {
+      const avgData = loadJson('剧情组织_AvgData.json');
+      const avgPlot = loadJson('剧情计划_AvgPlot.json');
+      return sendJson({ chapters: avgData, plots: avgPlot });
+    }
+    sendJson({ error: 'unknown api: ' + pathname });
+  });
+  // 端口冲突时自动换端口（最多尝试 20 个）
+  const startTry = (p) => {
+    server.listen(p, () => {
+      console.log('==============================================');
+      console.log(' GF2 追放 文本阅读器');
+      console.log('----------------------------------------------');
+      console.log(' 数据目录: ' + outDir);
+      console.log(' 访问地址: http://127.0.0.1:' + p);
+      console.log(' 关闭本窗口即可退出');
+      console.log('==============================================');
+      try {
+        const { execSync } = require('child_process');
+        execSync('start http://127.0.0.1:' + p, { stdio: 'ignore', shell: 'cmd.exe' });
+      } catch (e) { /* 忽略 */ }
+    });
+  };
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      const next = server.__port + 1;
+      if (next <= port + 20) {
+        console.log('端口 ' + server.__port + ' 被占用，尝试 ' + next + ' ...');
+        server.__port = next;
+        startTry(next);
+      } else {
+        console.log('错误: 找不到可用端口，阅读器未启动。数据已输出到 ' + outDir);
+      }
+    } else {
+      console.log('阅读器错误: ' + err.message);
+    }
+  });
+  server.__port = port;
+  startTry(port);
+  return server;
+}
+
+/* ================= auto 模式（双击 exe） ================= */
+// Windows 双击时窗口在进程退出后立即关闭；输出提示后暂停等待按键
+function pauseIfWindows() {
+  if (process.platform === 'win32') {
+    try {
+      const { execSync } = require('child_process');
+      execSync('pause', { stdio: 'inherit', shell: 'cmd.exe' });
+    } catch (e) { /* 忽略 */ }
+  }
+}
+async function cmdAuto(opts) {
+  console.log('==============================================');
+  console.log(' GF2 追放 文本提取器 · 自动模式');
+  console.log('==============================================');
+  // 探测 Data 目录
+  if (!opts.data) {
+    opts.data = findDataDir(process.cwd());
+    if (opts.data) console.log('自动探测到游戏 Data 目录: ' + opts.data);
+    else {
+      console.log('');
+      console.log('未找到游戏 Data 目录（含 Table/ 子目录）。');
+      console.log('请用命令行指定: gf2-text-extractor.exe all --data "<Data目录>"');
+      console.log('Data 目录通常位于:');
+      console.log('  <游戏根>/GF2_Exilium_Data/LocalCache/Data');
+      console.log('');
+      printHelp();
+      pauseIfWindows();
+      return;
+    }
+  }
+  if (!fs.existsSync(path.join(opts.data, 'Table'))) {
+    console.log('错误: --data 目录下没有 Table/ 子目录: ' + opts.data);
+    pauseIfWindows();
+    return;
+  }
+  opts.out = opts.out || path.resolve(opts.data, '..', '..', 'gf2_export');
+  ensureDir(opts.out);
+  // 执行完整管线
+  await cmdAll(opts);
+  // 启动阅读器（默认端口，冲突则尝试下一个）
+  const port = opts.port || 5231;
+  try {
+    startReader(opts.out, port);
+  } catch (e) {
+    console.log('阅读器启动失败: ' + e.message);
+    pauseIfWindows();
+  }
+  // 保持进程（阅读器 HTTP 服务不退出）
+}
+
 /* ================= 主入口 ================= */
 async function main() {
   const argv = process.argv.slice(2);
-  const args = { data: null, out: null, lang: 'Cn', name: null };
+  const args = { data: null, out: null, lang: 'Cn', name: null, port: 0 };
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -442,26 +623,30 @@ async function main() {
     else if (a === '--out') args.out = argv[++i];
     else if (a === '--lang') args.lang = argv[++i];
     else if (a === '--name') args.name = argv[++i];
+    else if (a === '--port') args.port = parseInt(argv[++i], 10) || 0;
     else if (a === '-h' || a === '--help') { printHelp(); return; }
     else positional.push(a);
   }
-  const cmd = positional[0] || 'help';
+  const cmd = positional[0] || 'auto';
   if (cmd === 'help') { printHelp(); return; }
 
-  if (!args.data) {
-    args.data = findDataDir(process.cwd());
+  // auto 模式：无需 data 校验（内部处理），其余命令需要
+  if (cmd !== 'auto') {
     if (!args.data) {
-      console.log('错误: 无法自动定位游戏 Data 目录，请用 --data 指定（含 Table/ 子目录的目录）');
+      args.data = findDataDir(process.cwd());
+      if (!args.data) {
+        console.log('错误: 无法自动定位游戏 Data 目录，请用 --data 指定（含 Table/ 子目录的目录）');
+        process.exit(1);
+      }
+      console.log('自动探测 Data 目录: ' + args.data);
+    }
+    if (!fs.existsSync(path.join(args.data, 'Table'))) {
+      console.log('错误: --data 目录下没有 Table/ 子目录: ' + args.data);
       process.exit(1);
     }
-    console.log('自动探测 Data 目录: ' + args.data);
+    args.out = args.out || path.resolve(args.data, '..', '..', 'gf2_export');
+    ensureDir(args.out);
   }
-  if (!fs.existsSync(path.join(args.data, 'Table'))) {
-    console.log('错误: --data 目录下没有 Table/ 子目录: ' + args.data);
-    process.exit(1);
-  }
-  args.out = args.out || path.resolve(args.data, '..', '..', 'gf2_export');
-  ensureDir(args.out);
 
   switch (cmd) {
     case 'story': await cmdStory(args); break;
@@ -471,6 +656,7 @@ async function main() {
     case 'timeline': await cmdTimeline(args); break;
     case 'ab': await cmdAb(args); break;
     case 'all': await cmdAll(args); break;
+    case 'auto': await cmdAuto(args); break;
     default:
       console.log('未知命令: ' + cmd);
       printHelp();
@@ -485,6 +671,7 @@ GF2 Text Extractor —— 《少女前线2：追放》游戏文本提取器（�
 用法: node gf2-text-extractor.js <命令> [选项]
 
 命令:
+  auto     自动模式（默认）：探测游戏目录 → 解包 → 启动阅读器并打开浏览器
   story    解析 LangPackageTable 文本表（46万+条剧情/台词/UI文本）
   roles    生成角色档案（64名自机角色：简介/台词/好感语音/日志）
   npc      生成 NPC 对话档案（DialoguePage 156 说话人）
@@ -498,9 +685,11 @@ GF2 Text Extractor —— 《少女前线2：追放》游戏文本提取器（�
   --out  <目录>  输出目录（默认 <Data>/../../gf2_export）
   --lang <代码>  语言代码，默认 Cn（可试 Jajp/Enus 等）
   --name <表名>  table 命令指定表名
+  --port <端口>  阅读器端口（默认 5231）
   -h, --help     显示帮助
 
 示例:
+  node gf2-text-extractor.js                 # 自动模式：解包 + 阅读器
   node gf2-text-extractor.js all --data "D:/Game/GF2Exilium/GF2 Game/GF2_Exilium_Data/LocalCache/Data"
   node gf2-text-extractor.js story --lang Cn
   node gf2-text-extractor.js table --name AvgData
