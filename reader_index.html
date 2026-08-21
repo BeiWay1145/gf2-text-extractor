@@ -195,6 +195,8 @@ function makeSection(title, htmls) {
   head.innerHTML = title + ' ';
   head.appendChild(countEl);
   const bodyEl = document.createElement('div');
+  // 初始渲染全部内容（否则打开角色后看不到任何文本）
+  htmls.forEach(({ html }) => bodyEl.insertAdjacentHTML('beforeend', html));
   el.appendChild(head);
   el.appendChild(bodyEl);
   return { el, bodyEl, countEl, htmls };

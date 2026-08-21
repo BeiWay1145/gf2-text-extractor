@@ -427,6 +427,141 @@ async function cmdAb(opts) {
   console.log('✔ AssetBundle 解密: ' + count + ' 个文件, ' + (total / 1024 / 1024).toFixed(1) + ' MB → ' + outDir);
 }
 
+// ===== utage 子命令：提取 3D 演出剧本（bundle → DialogueTask Groupid → DialoguePageData）=====
+const UTAGE_PY = `# -*- coding: utf-8 -*-
+import sys, os, json, io
+AB_DIR = sys.argv[1]
+OUT_JSON = sys.argv[2]
+KEY = bytes([0x55, 0x6E, 0x69, 0x74, 0x79, 0x46, 0x53, 0x00, 0x00, 0x00, 0x00, 0x07, 0x35, 0x2E, 0x78, 0x2E])
+def decrypt_head(data):
+    n = min(len(KEY), len(data))
+    filekey = bytearray(n)
+    for i in range(n):
+        filekey[i] = data[i] ^ KEY[i]
+    size = min(0x1000 * 8, len(data))
+    out = bytearray(data)
+    for i in range(size):
+        out[i] ^= filekey[i % len(filekey)]
+    return bytes(out)
+try:
+    import UnityPy
+except ImportError:
+    print('NEED_UNITYPY')
+    sys.exit(2)
+all_files = [f for f in os.listdir(AB_DIR) if f.endswith('.bundle')]
+candidates = []
+for f in all_files:
+    bpath = os.path.join(AB_DIR, f)
+    size = os.path.getsize(bpath)
+    if size < 100000:
+        continue
+    with open(bpath, 'rb') as fh:
+        head = fh.read(min(size, 8 * 1024 * 1024))
+    dec = decrypt_head(head)
+    if b'.xls' in dec or b'Chapter' in dec or b'NewAVG' in dec or b'MainStory' in dec or b'Scenario' in dec or b'Dialogue' in dec:
+        candidates.append(f)
+groupids = {}
+tasks = []
+for bname in candidates:
+    bpath = os.path.join(AB_DIR, bname)
+    with open(bpath, 'rb') as f:
+        raw = f.read()
+    try:
+        env = UnityPy.load(io.BytesIO(decrypt_head(raw)))
+    except Exception:
+        continue
+    for obj in env.objects:
+        if obj.type.name != 'MonoBehaviour':
+            continue
+        try:
+            tree = obj.read_typetree()
+            nm = str(tree.get('m_Name', ''))
+            if 'Dialogue' in nm or 'Talk' in nm:
+                gid = tree.get('Groupid', 0)
+                t = tree.get('m_Time', 0)
+                if gid:
+                    tasks.append({'name': nm, 'groupid': gid, 'time': t, 'bundle': bname})
+                    groupids[str(gid)] = bname
+        except Exception:
+            pass
+result = {'groupids': groupids, 'tasks': tasks, 'bundles': candidates}
+with open(OUT_JSON, 'w', encoding='utf-8') as f:
+    json.dump(result, f, ensure_ascii=False)
+print('TASKS:' + str(len(tasks)))
+`;
+
+async function cmdUtage(opts) {
+  console.log('==== Utage 剧本提取（3D 演出）====');
+  const abDir = path.join(opts.data, 'AssetBundles_Windows');
+  if (!fs.existsSync(abDir)) { console.log('错误: 找不到 AssetBundles_Windows 目录'); return; }
+  // 1. 检查 Python + UnityPy
+  let pythonOk = false;
+  try {
+    const { execFileSync } = require('child_process');
+    const check = execFileSync('python', ['-c', 'import UnityPy; print("ok")'], { encoding: 'utf8', timeout: 15000 });
+    pythonOk = check.trim() === 'ok';
+  } catch (e) { pythonOk = false; }
+  if (!pythonOk) {
+    console.log('需要 Python + UnityPy 才能提取 3D 演出剧本。');
+    console.log('安装: pip install --index-url http://pypi.tuna.tsinghua.edu.cn/simple UnityPy');
+    console.log('（仅 utage 命令需要；其余命令零依赖）');
+    return;
+  }
+  // 2. 写临时 Python 脚本并运行
+  const tmpPy = path.join(opts.out, '_utage_extract.py');
+  const tmpJson = path.join(opts.out, '_utage_groupids.json');
+  fs.writeFileSync(tmpPy, UTAGE_PY, 'utf8');
+  const { execFileSync } = require('child_process');
+  try {
+    const out = execFileSync('python', [tmpPy, abDir, tmpJson], { encoding: 'utf8', timeout: 900000, maxBuffer: 10 * 1024 * 1024 });
+    console.log(out.trim());
+  } catch (e) {
+    console.log('Python 脚本执行失败: ' + (e.stderr || e.message).toString().slice(0, 500));
+    return;
+  }
+  if (!fs.existsSync(tmpJson)) { console.log('错误: 未生成 groupid 数据'); return; }
+  const utage = JSON.parse(fs.readFileSync(tmpJson, 'utf8'));
+  const tasks = utage.tasks || [];
+  console.log('提取到 ' + tasks.length + ' 个对话任务, ' + Object.keys(utage.groupids || {}).length + ' 个 Groupid');
+
+  // 3. 读 DialoguePageData 关联说话人 + 台词
+  const map = loadTextMap(opts);
+  if (!map) { console.log('警告: 找不到文本表，无法解析台词'); return; }
+  const dp = decodeTable(fs.readFileSync(path.join(opts.data, 'Table', 'DialoguePageData.bytes')));
+  const pagesByGroup = new Map();
+  for (const item of dp['1']) {
+    const gid = String(numOf(fieldOf(item, '2')));
+    const spk = resolveField(fieldOf(item, '3'), map);
+    const line = resolveField(fieldOf(item, '8'), map) || resolveField(fieldOf(item, '9'), map);
+    if (!spk || !line) continue;
+    if (!pagesByGroup.has(gid)) pagesByGroup.set(gid, []);
+    pagesByGroup.get(gid).push({ id: numOf(fieldOf(item, '1')), speaker: spk, text: line });
+  }
+
+  // 4. 组装输出
+  const usedGids = new Set(tasks.map(t => String(t.groupid)));
+  const scenes = tasks.map(t => ({
+    name: t.name,
+    groupId: t.groupid,
+    time: t.time,
+    bundle: t.bundle,
+    dialogues: pagesByGroup.get(String(t.groupid)) || [],
+  }));
+  // 所有被引用的对话组（含未在 task 中的，补充完整对话库）
+  const allGroups = [];
+  for (const [gid, lines] of pagesByGroup) {
+    allGroups.push({ groupId: gid, dialogues: lines });
+  }
+  const outFile = path.join(opts.out, 'utage剧本_3d演出.json');
+  const outFile2 = path.join(opts.out, '对话组全集.json');
+  fs.writeFileSync(outFile, JSON.stringify(scenes, null, 2), 'utf8');
+  fs.writeFileSync(outFile2, JSON.stringify(allGroups, null, 2), 'utf8');
+  // 清理临时文件
+  try { fs.unlinkSync(tmpPy); fs.unlinkSync(tmpJson); } catch (e) {}
+  console.log('✔ 3D 演出剧本 → ' + outFile);
+  console.log('✔ 对话组全集（' + allGroups.length + ' 组）→ ' + outFile2);
+}
+
 async function cmdAll(opts) {
   console.log('==== GF2 文本提取器 · 完整管线 ====');
   await cmdStory(opts);
@@ -711,6 +846,7 @@ async function main() {
     case 'npc': await cmdNpc(args); break;
     case 'timeline': await cmdTimeline(args); break;
     case 'ab': await cmdAb(args); break;
+    case 'utage': await cmdUtage(args); break;
     case 'all': await cmdAll(args); break;
     case 'auto': await cmdAuto(args); break;
     default:
@@ -734,6 +870,7 @@ GF2 Text Extractor —— 《少女前线2：追放》游戏文本提取器（�
   timeline 生成角色剧情时间线（按角色名匹配全部剧情台词）
   table    通用表解码（--name 指定 Table 下的表名）
   ab       解密 AssetBundle（XOR，输出 ab_decrypted_output）
+  utage    提取 3D 演出剧本（bundle → DialogueTask → 说话人台词，需 Python+UnityPy）
   all      完整管线（story + roles + npc + timeline）
 
 选项:

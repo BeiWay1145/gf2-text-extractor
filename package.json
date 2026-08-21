@@ -1,6 +1,6 @@
 {
   "name": "gf2-text-extractor",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "《少女前线2：追放》游戏文本提取器 —— 解包剧情文本、角色档案、NPC 对话与剧情时间线",
   "main": "gf2-text-extractor.js",
   "bin": {
@@ -14,7 +14,16 @@
   "engines": {
     "node": ">=20"
   },
-  "keywords": ["girls-frontline", "少女前线", "追放", "exilium", "解包", "unpack", "assetbundle", "text"],
+  "keywords": [
+    "girls-frontline",
+    "少女前线",
+    "追放",
+    "exilium",
+    "解包",
+    "unpack",
+    "assetbundle",
+    "text"
+  ],
   "license": "MIT",
   "files": [
     "gf2-text-extractor.js",
