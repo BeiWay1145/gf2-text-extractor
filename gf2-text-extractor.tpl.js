@@ -714,6 +714,11 @@ function startReader(outDir, port) {
       }));
       index.mainSpeakersNote = ms.note || '';
     }
+    // 主线追加区台词库（台词字段 = 明文文本 ID 引用 → AvgContent 台词）
+    const ml = loadJson('主线_追加区台词_明文ID.json');
+    if (ml) {
+      index.mainLines = { total: ml.total, speakerCount: ml.speaker_count };
+    }
     return index;
   }
   function searchTexts(query, maxResults) {
@@ -817,6 +822,11 @@ function startReader(outDir, port) {
       const entry = ms ? (ms.speakers || []).find(s => s.name === name) : null;
       if (!entry) return sendJson({ error: 'main speaker not found: ' + name });
       return sendJson({ entry });
+    }
+    if (pathname === '/api/main-lines') {
+      const ml = loadJson('主线_追加区台词_明文ID.json');
+      if (!ml) return sendJson({ error: 'main lines not found' });
+      return sendJson({ data: ml });
     }
     if (pathname === '/api/dialogue') {
       const groupId = url.searchParams.get('gid');
