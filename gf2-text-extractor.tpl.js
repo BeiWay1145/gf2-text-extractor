@@ -733,6 +733,28 @@ function startReader(outDir, port) {
       index.booksTotal = bk.total_lines;
       index.booksSpeakers = Object.keys(bk.speakers).map(n => ({ name: n, count: bk.speakers[n].length }));
     }
+    // 新章剧情全文（2025.8 后：本地 AvgContent 新 tid，仓库未覆盖）
+    const nc = loadJson('主线_新章全文_2025-08后.json');
+    if (nc && nc.length) {
+      index.newChapterTotal = nc.length;
+      const by = {};
+      for (const r of nc) {
+        const k = r.type + r.chapter;
+        by[k] = (by[k] || 0) + 1;
+      }
+      index.newChapters = Object.keys(by).sort().map(k => ({ type: k.slice(0, 2), chapter: parseInt(k.slice(2), 10), count: by[k] }));
+    }
+    // 新章说话人台词（追加区明文/标记 tid + 邻近角色命令，验证过 AvgContent）
+    const ns = loadJson('主线_新章说话人台词.json');
+    if (ns && ns.length) {
+      index.newSpeakers = { total: ns.length };
+      const spBy = {};
+      for (const r of ns) {
+        const nm = r.sp || '（未知）';
+        (spBy[nm] = spBy[nm] || []).push(r.tid);
+      }
+      index.newSpeakerNames = Object.keys(spBy).map(n => ({ name: n, count: spBy[n].length })).sort((a, b) => b.count - a.count);
+    }
     return index;
   }
   function searchTexts(query, maxResults) {
@@ -852,6 +874,39 @@ function startReader(outDir, port) {
       const bk = loadJson('主线_全剧本_台词_最终.json');
       const lines = bk && bk.speakers ? bk.speakers[name] : null;
       if (!lines) return sendJson({ error: 'books speaker not found: ' + name });
+      return sendJson({ entry: { name, lines } });
+    }
+    if (pathname === '/api/new-chapter') {
+      const type = url.searchParams.get('type');
+      const ch = parseInt(url.searchParams.get('ch') || '-1', 10);
+      const book = url.searchParams.get('book');
+      const nc = loadJson('主线_新章全文_2025-08后.json');
+      if (!nc) return sendJson({ error: '新章全文数据未找到' });
+      let rows = nc;
+      if (type && type !== '全部') rows = rows.filter(r => r.type === type);
+      if (ch >= 0) rows = rows.filter(r => r.chapter === ch);
+      if (book) rows = rows.filter(r => String(r.book) === book);
+      return sendJson({ total: rows.length, rows });
+    }
+    if (pathname === '/api/new-chapter-search') {
+      const q = (url.searchParams.get('q') || '').trim();
+      const max = parseInt(url.searchParams.get('max') || '500', 10);
+      const nc = loadJson('主线_新章全文_2025-08后.json');
+      if (!nc) return sendJson({ error: '新章全文数据未找到' });
+      const results = [];
+      for (const r of nc) {
+        if (r.text.includes(q)) {
+          results.push(r);
+          if (results.length >= max) break;
+        }
+      }
+      return sendJson({ total: results.length, truncated: results.length >= max, results });
+    }
+    if (pathname === '/api/new-speaker') {
+      const name = url.searchParams.get('name');
+      const ns = loadJson('主线_新章说话人台词.json');
+      const lines = ns ? ns.filter(r => (r.sp || '（未知）') === name) : [];
+      if (!lines.length) return sendJson({ error: 'new speaker not found: ' + name });
       return sendJson({ entry: { name, lines } });
     }
     if (pathname === '/api/dialogue') {

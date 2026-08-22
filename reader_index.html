@@ -133,12 +133,22 @@ function renderSidebar() {
         <span>📚 全剧本台词 (${index.booksTotal || 0})</span><span class="caret">▼</span>
       </div>
       <div class="group-body">${(index.booksSpeakers || []).filter(s => !q || s.name.toLowerCase().includes(q)).slice(0, 300).map(s => `<div class="item" data-kind="bookspk" data-name="${esc(s.name)}" onclick="openBooksSpeaker('${esc(s.name)}')">${esc(s.name)} <span class="cnt">${s.count}</span></div>`).join('') || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
+    </div>
+    <div class="group collapsed" id="group-new">
+      <div class="group-head" onclick="toggleGroup('group-new')">
+        <span>📖 新章剧情·2025.8后 (${(index.newChapterTotal || 0).toLocaleString()})</span><span class="caret">▼</span>
+      </div>
+      <div class="group-body">
+        <div class="item" data-kind="newchapters" onclick="openNewChapters()">📚 新章全文（主线16-24+活动24-32）<span class="cnt">${index.newChapterTotal || 0}</span></div>
+        ${(index.newSpeakerNames || []).filter(s => s.name !== '（旁白）' && s.name !== '（未知）' && (!q || s.name.toLowerCase().includes(q))).slice(0, 200).map(s => `<div class="item" data-kind="newspk" data-name="${esc(s.name)}" onclick="openNewSpeaker('${esc(s.name)}')">🎙 ${esc(s.name)} <span class="cnt">${s.count}</span></div>`).join('') || '<div class="empty" style="padding:10px">暂无说话人</div>'}
+      </div>
     </div>`;
   // 保持选中态
   if (currentView && currentView.kind === 'tlnpc') setActive('tlnpc', currentView.npcName);
   if (currentView && currentView.kind === 'actnpc') setActive('actnpc', currentView.npcName);
   if (currentView && currentView.kind === 'mspk') setActive('mspk', currentView.npcName);
   if (currentView && currentView.kind === 'bookspk') setActive('bookspk', currentView.npcName);
+  if (currentView && currentView.kind === 'newspk') setActive('newspk', currentView.npcName);
 }
 function toggleGroup(id) {
   const g = document.getElementById(id);
@@ -434,6 +444,87 @@ async function openBooksSpeaker(name) {
   }
   currentView = { kind: 'bookspk', npcName: name, sections };
 }
+// ---- 新章剧情全文（2025.8 后，本地 AvgContent 新 tid） ----
+async function openNewChapters() {
+  setActive('newchapters', '');
+  const scope = addScopeSearch('🔍 在新章全文搜索（如：奇洛薇格）…');
+  content.innerHTML = '';
+  content.appendChild(scope);
+  const sections = [];
+  const headCard = document.createElement('div');
+  headCard.className = 'card';
+  headCard.innerHTML = `<h2>📖 新章剧情全文 <span class="badge">2025.8 后</span></h2>
+    <div class="meta">${(index.newChapterTotal || 0).toLocaleString()} 条 · 来源：本地 AvgContent 台词表（版本 3.0.3531）</div>
+    <p>仓库（2025-08 停更）未覆盖的内容：主线第 16-24 章、活动 24-32、特别章 99。tid 方案 = 类型|章(2位)|书(3位)|行(3位)，点击章节加载台词。<br>⚠️ 本视图按 tid 全量收录台词文本；说话人归属仅当追加区明文行可验证时给出（见 🎙 分组）。</p>`;
+  content.appendChild(headCard);
+  // 范围搜索框联动：输入时调新章搜索 API
+  scope.querySelector('input').addEventListener('input', () => {
+    clearTimeout(scopeTimer);
+    const q = scope.querySelector('input').value.trim();
+    if (!q) return;
+    scopeTimer = setTimeout(async () => {
+      const rr = await fetch(`/api/new-chapter-search?q=${encodeURIComponent(q)}&max=300`);
+      const d = await rr.json();
+      const box = document.createElement('div');
+      box.innerHTML = `<div class="card"><h2>🔍 新章搜索: ${d.total.toLocaleString()} 条${d.truncated ? '（截断300）' : ''}</h2></div>` +
+        d.results.map(x => `<div class="search-hit"><span class="id">#${x.tid}</span>${esc(x.text)}</div>`).join('');
+      sections.forEach(s => s.el.style.display = 'none');
+      const old = content.querySelector('.search-result-box');
+      if (old) old.remove();
+      box.className = 'search-result-box';
+      content.appendChild(box);
+    }, 300);
+  });
+  const chs = index.newChapters || [];
+  for (const c of chs) {
+    const sec = makeSection(`📽 ${c.type} 第${c.chapter}章（${c.count}）`, []);
+    const head = sec.el.querySelector('h2');
+    head.style.cursor = 'pointer';
+    head.title = '点击加载该章台词';
+    let loaded = false;
+    head.addEventListener('click', async () => {
+      if (loaded) return;
+      loaded = true;
+      const rr = await fetch(`/api/new-chapter?type=${encodeURIComponent(c.type)}&ch=${c.chapter}`);
+      const d = await rr.json();
+      const books = {};
+      for (const x of d.rows) (books[x.book] = books[x.book] || []).push(x);
+      sec.bodyEl.innerHTML = Object.entries(books).map(([bk, rows]) =>
+        `<div class="sub-sec">📖 ${c.type}第${c.chapter}章·第${bk}书（${rows.length}）</div>` +
+        rows.map(x => `<div class="line"><span class="speaker">${esc(c.type)}${c.chapter}-${bk}-${x.line}</span>${esc(x.text)}<span class="src">${x.tid}</span></div>`).join('')).join('');
+      sec.countEl.textContent = d.total;
+    });
+    content.appendChild(sec.el); sections.push(sec);
+  }
+  currentView = { kind: 'newchapters', sections };
+}
+// ---- 新章说话人台词（追加区明文/标记行 + 邻近角色命令） ----
+async function openNewSpeaker(name) {
+  setActive('newspk', name);
+  const r = await fetch(`/api/new-speaker?name=${encodeURIComponent(name)}`);
+  const { entry } = await r.json();
+  if (!entry) { content.innerHTML = '<div class="empty">说话人不存在</div>'; return; }
+  const scope = addScopeSearch('🔍 在当前说话人新章台词中搜索…');
+  content.innerHTML = '';
+  content.appendChild(scope);
+  const sections = [];
+  const headCard = document.createElement('div');
+  headCard.className = 'card';
+  headCard.innerHTML = `<h2>🎙 ${esc(entry.name)} <span class="badge">新章说话人</span></h2>
+    <div class="meta">${entry.lines.length} 条 · 来源：本地场景 bundle 追加区（明文/标记 tid，验证 AvgContent）</div>
+    <p>2025.8 后新内容中已确定说话人的台词；行号=书内行，tid 可直接验证。</p>`;
+  content.appendChild(headCard);
+  const byCh = {};
+  for (const l of entry.lines) (byCh[l.chapter] = byCh[l.chapter] || []).push(l);
+  for (const [ch, lines] of Object.entries(byCh).sort((a, b) => a[0] - b[0])) {
+    const sec = makeSection(`📽 ${entry.name} · 第${ch}章（${lines.length}）`, lines.map(l => ({
+      raw: l.text,
+      html: `<div class="line"><span class="speaker">${esc(l.sp)}</span>${esc(l.text)}<span class="src">${l.type}${ch}-${l.book}-${l.line} · ${l.tid}</span></div>`,
+    })));
+    content.appendChild(sec.el); sections.push(sec);
+  }
+  currentView = { kind: 'newspk', npcName: name, sections };
+}
 // ---- 全文搜索 ----
 let searchTimer = null;
 searchBox.addEventListener('input', () => {
@@ -466,6 +557,7 @@ function setActive(kind, id) {
     : kind === 'actnpc' ? `[data-kind="actnpc"][data-name="${esc(id)}"]`
     : kind === 'mspk' ? `[data-kind="mspk"][data-name="${esc(id)}"]`
     : kind === 'bookspk' ? `[data-kind="bookspk"][data-name="${esc(id)}"]`
+    : kind === 'newspk' ? `[data-kind="newspk"][data-name="${esc(id)}"]`
     : `[data-kind="npc"][data-name="${esc(id)}"]`;
   const el = document.querySelector(sel);
   if (el) el.classList.add('active');
