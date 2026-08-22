@@ -98,6 +98,12 @@ function renderSidebar() {
     .filter(c => !q || c.name.toLowerCase().includes(q))
     .map(c => `<div class="item" data-kind="actnpc" data-name="${esc(c.name)}" onclick="openActivityNpc('${esc(c.name)}')">🎭 ${esc(c.name)} <span class="cnt">${c.lineCount}</span></div>`)
     .join('');
+  // 主线追加区明文说话人（场景 bundle 追加区提取）
+  const mainSpeakers = (index.mainSpeakers || []);
+  const msHtml = mainSpeakers
+    .filter(c => !q || c.name.toLowerCase().includes(q))
+    .map(c => `<div class="item" data-kind="mspk" data-name="${esc(c.name)}" onclick="openMainSpeaker('${esc(c.name)}')">📖 ${esc(c.name)} <span class="cnt">${c.lineCount}</span></div>`)
+    .join('');
   // 默认折叠（collapsed class）
   sideGroups.innerHTML = `
     <div class="group collapsed" id="group-chars">
@@ -111,10 +117,17 @@ function renderSidebar() {
         <span>🎭 活动剧情·说话人台词 (${actChars.length})</span><span class="caret">▼</span>
       </div>
       <div class="group-body">${actHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
+    </div>
+    <div class="group collapsed" id="group-mainspeakers">
+      <div class="group-head" onclick="toggleGroup('group-mainspeakers')">
+        <span>📖 主线·明文说话人 (${mainSpeakers.length})</span><span class="caret">▼</span>
+      </div>
+      <div class="group-body">${msHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
     </div>`;
   // 保持选中态
   if (currentView && currentView.kind === 'tlnpc') setActive('tlnpc', currentView.npcName);
   if (currentView && currentView.kind === 'actnpc') setActive('actnpc', currentView.npcName);
+  if (currentView && currentView.kind === 'mspk') setActive('mspk', currentView.npcName);
 }
 function toggleGroup(id) {
   const g = document.getElementById(id);
@@ -299,6 +312,33 @@ async function openActivityNpc(name) {
   }
   currentView = { kind: 'actnpc', npcName: name, sections };
 }
+// ---- 主线追加区明文说话人 ----
+async function openMainSpeaker(name) {
+  setActive('mspk', name);
+  const r = await fetch(`/api/main-speaker?name=${encodeURIComponent(name)}`);
+  const { entry } = await r.json();
+  if (!entry) { content.innerHTML = '<div class="empty">说话人不存在</div>'; return; }
+  const scope = addScopeSearch('🔍 在当前说话人文本中搜索…');
+  content.innerHTML = '';
+  content.appendChild(scope);
+  const sections = [];
+  const headCard = document.createElement('div');
+  headCard.className = 'card';
+  headCard.innerHTML = `<h2>📖 ${esc(entry.name)} <span class="badge">主线·明文说话人</span></h2>
+    <div class="meta">出现章节：${entry.chapters.map(c => esc(c)).join(', ')}</div>
+    <p>来源：主线场景 bundle 追加区（明文说话人标注）· 台词字段加密中，当前仅明文文本 ID 可关联（${entry.lines.length} 条）</p>`;
+  content.appendChild(headCard);
+  if (entry.lines.length) {
+    const sec = makeSection('💬 已关联台词', entry.lines.map(l => ({
+      raw: l.text,
+      html: `<div class="line"><span class="speaker">${esc(l.speaker)}</span>${esc(l.text)}<span class="src">章:${l.chapter} 场景${l.scene} · id:${l.text_id}</span></div>`,
+    })));
+    content.appendChild(sec.el); sections.push(sec);
+  } else {
+    content.appendChild(makeSection('💬 台词', [{ raw: '', html: '<div class="empty">该说话人的台词文本仍加密（仅确认其在该章节出场）</div>' }]).el);
+  }
+  currentView = { kind: 'mspk', npcName: name, sections };
+}
 // ---- 全文搜索 ----
 let searchTimer = null;
 searchBox.addEventListener('input', () => {
@@ -329,6 +369,7 @@ function setActive(kind, id) {
   const sel = kind === 'role' ? `[data-kind="role"][data-id="${id}"]`
     : kind === 'tlnpc' ? `[data-kind="tlnpc"][data-name="${esc(id)}"]`
     : kind === 'actnpc' ? `[data-kind="actnpc"][data-name="${esc(id)}"]`
+    : kind === 'mspk' ? `[data-kind="mspk"][data-name="${esc(id)}"]`
     : `[data-kind="npc"][data-name="${esc(id)}"]`;
   const el = document.querySelector(sel);
   if (el) el.classList.add('active');

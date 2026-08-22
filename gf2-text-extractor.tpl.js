@@ -706,6 +706,14 @@ function startReader(outDir, port) {
         name: t.name, gunId: t.gunId, isSelf: !!t.isSelf, lineCount: t.lineCount,
       })).sort((a, b) => (a.isSelf === b.isSelf) ? (b.lineCount - a.lineCount) : (a.isSelf ? -1 : 1));
     }
+    // 主线追加区明文说话人（场景 bundle 追加区提取，台词字段加密未破译，仅明文 ID 可关联）
+    const ms = loadJson('主线_追加区说话人.json');
+    if (ms) {
+      index.mainSpeakers = (ms.speakers || []).map(s => ({
+        name: s.name, lineCount: s.lineCount, chapters: s.chapters,
+      }));
+      index.mainSpeakersNote = ms.note || '';
+    }
     return index;
   }
   function searchTexts(query, maxResults) {
@@ -801,6 +809,13 @@ function startReader(outDir, port) {
       const tl = loadJson('活动角色时间线_活动A22.json');
       const entry = tl ? tl.find(t => t.name === name) : null;
       if (!entry) return sendJson({ error: 'activity npc not found: ' + name });
+      return sendJson({ entry });
+    }
+    if (pathname === '/api/main-speaker') {
+      const name = url.searchParams.get('name');
+      const ms = loadJson('主线_追加区说话人.json');
+      const entry = ms ? (ms.speakers || []).find(s => s.name === name) : null;
+      if (!entry) return sendJson({ error: 'main speaker not found: ' + name });
       return sendJson({ entry });
     }
     if (pathname === '/api/dialogue') {
