@@ -350,6 +350,37 @@ async function cmdNpc(opts) {
 async function cmdTimeline(opts) {
   const map = loadTextMap(opts);
   if (!map) { console.log('错误: 找不到 LangPackageTable 文本表'); return; }
+  // ===== 数据源1: DialoguePageData（真实说话人标注）=====
+  const dpLines = [];
+  const dpPath = path.join(opts.data, 'Table', 'DialoguePageData.bytes');
+  if (fs.existsSync(dpPath)) {
+    const dp = decodeTable(fs.readFileSync(dpPath));
+    for (const item of dp['1']) {
+      const spk = resolveField(fieldOf(item, '3'), map);
+      const line = resolveField(fieldOf(item, '8'), map) || resolveField(fieldOf(item, '9'), map);
+      if (spk && line) {
+        dpLines.push({ id: numOf(fieldOf(item, '1')), src: 'Dialogue', text: line, speaker: spk });
+      }
+    }
+  }
+  // ===== 数据源2+3: AvgContent / Avg3dContent =====
+  const avgLines = [];
+  for (const src of ['AvgContentData.bytes', 'Avg3dContentData.bytes']) {
+    const p = path.join(opts.data, 'Table', src);
+    if (!fs.existsSync(p)) continue;
+    const t = decodeTable(fs.readFileSync(p));
+    for (const item of t['1']) {
+      const c = resolveField(fieldOf(item, '2'), map) || resolveField(fieldOf(item, '3'), map);
+      if (c) avgLines.push({ id: numOf(fieldOf(item, '1')), src: src.startsWith('Avg3d') ? 'Avg3d' : 'AvgContent', text: c });
+    }
+  }
+  function extractSpeaker(text) {
+    const m = text.match(/<color=[^>]*>([^<：:]{1,20})[：:]<\/color>/);
+    if (m) return m[1];
+    const m2 = text.match(/^([^<：:]{1,20})[：:]/);
+    return m2 ? m2[1] : null;
+  }
+  // ===== 说话人集合 =====
   const variants = [
     ['1001','克罗丽科'], ['1008','纳美西丝'], ['1009','寇尔芙'], ['1013','莱娜'], ['1015','维普蕾'],
     ['1017','闪电'], ['1021','佩里缇亚'], ['1022','夏克里'], ['1023','杜莎妮'], ['1024','奇塔'],
@@ -365,6 +396,7 @@ async function cmdTimeline(opts) {
     ['1073','六分仪'], ['1074','OTs-14'], ['1075','衍光'], ['1076','索普'], ['1077','米蒂尔'],
     ['1078','芙铃'], ['1079','克莱妲'], ['1080','阿斯缇亚'], ['1081','伊格蕾塔'],
   ];
+  const selfNames = new Set(variants.map(v => v[1]));
   // 误匹配过滤（复合词，避免"黑闪电"计入"闪电"等）
   const skipWords = {
     '闪电': ['黑闪电','闪电面具','闪电SR','闪电战损','闪电一代','闪电礼服','闪电风暴','闪电般','闪电形','闪电击','闪电球','闪电链','闪电伤害'],
@@ -374,38 +406,79 @@ async function cmdTimeline(opts) {
     '樱花': ['樱花吉运','樱花季'],
     '六分仪': ['六分仪座'],
   };
-  const lines = [];
-  for (const src of ['AvgContentData.bytes', 'Avg3dContentData.bytes']) {
-    const p = path.join(opts.data, 'Table', src);
-    if (!fs.existsSync(p)) continue;
-    const t = decodeTable(fs.readFileSync(p));
-    for (const item of t['1']) {
-      const c = resolveField(fieldOf(item, '2'), map) || resolveField(fieldOf(item, '3'), map);
-      if (c) lines.push({ id: numOf(fieldOf(item, '1')), src: src.startsWith('Avg3d') ? 'Avg3d' : 'AvgContent', text: c });
+  // ===== 构建角色条目（自机 + NPC 说话人 + 被提及角色）=====
+  // 收集所有说话人（DialoguePage + Avg3d 标注）
+  const speakerSet = new Set();
+  for (const l of dpLines) if (l.speaker) speakerSet.add(l.speaker);
+  for (const l of avgLines) {
+    const spk = extractSpeaker(l.text);
+    if (spk) speakerSet.add(spk);
+  }
+  // 收集被提及角色名：从文本中提取"X："（冒号前的人名）作为补充
+  const mentionNames = new Set();
+  for (const l of avgLines) {
+    // 提取"XXX："格式（排除已知标签/旁白）
+    const m = l.text.match(/^([\u4e00-\u9fffA-Za-z·\u00b7]{2,12})[：:]/);
+    if (m && !['指挥官','旁白','系统','提示'].includes(m[1])) mentionNames.add(m[1]);
+  }
+  const allChars = new Map(); // name -> { gunId, lines }
+  for (const [id, name] of variants) {
+    allChars.set(name, { gunId: id, name, isSelf: true, lines: [] });
+  }
+  for (const spk of speakerSet) {
+    if (!allChars.has(spk) && spk !== '指挥官' && spk !== '旁白' && spk !== '？？？' && spk !== '？？') {
+      allChars.set(spk, { gunId: null, name: spk, isSelf: false, lines: [] });
     }
   }
-  function extractSpeaker(text) {
-    const m = text.match(/<color=[^>]*>([^<：:]{1,20})[：:]<\/color>/);
-    if (m) return m[1];
-    const m2 = text.match(/^([^<：:]{1,20})[：:]/);
-    return m2 ? m2[1] : null;
+  // 被提及角色（含奇洛薇格等 NPC）：只要文本中出现即建条目
+  const mentionTargets = [
+    '奇洛薇格','黑眼','美玲','卡萝','UMP40','M4A1','M200','清道夫','丹德莱','披萨先生','卡俄斯',
+    '朱诺','白烨戈','希娅','安提娅','斯隆','乌琪','妮特','莱布妮丝','盖娅','贝丽丝','兰汀','瓦西尔',
+    '格琳喵','海伦娜','梅兰妮','德尔','蓝雪球','茧','针','星期五','乔治','冠鼹',
+  ];
+  for (const nm of mentionTargets) {
+    if (!allChars.has(nm)) {
+      allChars.set(nm, { gunId: null, name: nm, isSelf: false, lines: [] });
+    }
   }
-  const timeline = [];
-  for (const [id, name] of variants) {
+  // ===== 填充台词 =====
+  for (const [name, char] of allChars) {
     const hits = [];
-    for (const line of lines) {
-      const spk = extractSpeaker(line.text);
-      if (spk && spk === name) { hits.push({ id: line.id, src: line.src, text: line.text, method: 'speaker' }); continue; }
-      if (!line.text.includes(name)) continue;
+    // 1. DialoguePage 真实说话人
+    for (const l of dpLines) {
+      if (l.speaker === name) {
+        hits.push({ id: l.id, src: l.src, text: l.text, speaker: l.speaker, method: 'speaker' });
+      }
+    }
+    // 2. Avg3d 说话人标注
+    for (const l of avgLines) {
+      const spk = extractSpeaker(l.text);
+      if (spk && spk === name) {
+        hits.push({ id: l.id, src: l.src, text: l.text, speaker: spk, method: 'speaker' });
+        continue;
+      }
+      // 3. 名字提及（排除误匹配）
+      if (!l.text.includes(name)) continue;
       const skips = skipWords[name];
-      if (skips && skips.some(s => line.text.includes(s))) continue;
-      hits.push({ id: line.id, src: line.src, text: line.text, method: 'name' });
+      if (skips && skips.some(s => l.text.includes(s))) continue;
+      // 排除"名字+后缀"资源名（如"奇洛薇格白大褂"）
+      if (/^[\u4e00-\u9fff]{2,6}(白大褂|涅托|战损|婚纱|礼服|SSR|SR|一形态|二形态|面具|投放|战斗|一代)$/.test(l.text.trim()) && l.text.trim().startsWith(name)) continue;
+      // 疑似本人台词：文本含"名字"且为第一人称自指（"我，<名字>" / "<名字>，我"）
+      const firstPerson = (l.text.includes('我') && l.text.includes(name)) || l.text.startsWith('我，');
+      hits.push({ id: l.id, src: l.src, text: l.text, speaker: firstPerson ? name : null, method: firstPerson ? 'speaker-self' : 'name' });
     }
     hits.sort((a, b) => a.id - b.id);
-    timeline.push({ gunId: id, name, lineCount: hits.length, lines: hits });
+    char.lines = hits;
   }
+  const timeline = [...allChars.values()].map(c => ({
+    gunId: c.gunId, name: c.name, isSelf: !!c.isSelf,
+    lineCount: c.lines.length,
+    speakerCount: c.lines.filter(l => l.method === 'speaker').length,
+    lines: c.lines,
+  }));
+  timeline.sort((a, b) => (a.isSelf === b.isSelf) ? (b.lineCount - a.lineCount) : (a.isSelf ? -1 : 1));
   fs.writeFileSync(path.join(opts.out, '角色剧情时间线_全.json'), JSON.stringify(timeline, null, 2), 'utf8');
-  console.log('✔ 角色剧情时间线: ' + timeline.length + ' 名角色 → ' + opts.out);
+  console.log('✔ 角色剧情时间线: ' + timeline.length + ' 名角色（含 ' + timeline.filter(t => !t.isSelf).length + ' 名 NPC 说话人）→ ' + opts.out);
 }
 
 async function cmdAb(opts) {
@@ -582,8 +655,19 @@ const EMBEDDED_PLAYER_HTML = __EMBEDDED_PLAYER_HTML__;
 function buildPlayerScript(outDir) {
   // 读取播放器数据（若存在）或组装基础剧本
   const dataFile = path.join(outDir, '播放器_第1章数据.json');
-  if (fs.existsSync(dataFile)) {
-    const d = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+  // 多目录查找：out 目录找不到则尝试 dsh_export 等其他候选位置
+  const candidates = [
+    dataFile,
+    path.join(outDir, '..', '..', 'LocalCache', 'dsh_export', '播放器_第1章数据.json'),
+    path.join(outDir, '..', 'dsh_export', '播放器_第1章数据.json'),
+    path.join(outDir, 'LocalCache', 'dsh_export', '播放器_第1章数据.json'),
+  ];
+  let found = null;
+  for (const c of candidates) {
+    if (fs.existsSync(c)) { found = c; break; }
+  }
+  if (found) {
+    const d = JSON.parse(fs.readFileSync(found, 'utf8'));
     // 组装台词序列（对话组 + Avg 台词混合）
     const lines = [];
     for (const g of (d.groups || [])) {
@@ -652,11 +736,18 @@ function startReader(outDir, port) {
     return cache[name];
   }
   function buildIndex() {
-    const index = { roles: [], npcs: [], totalTexts: 0 };
+    const index = { roles: [], npcs: [], timelineNpcs: [], totalTexts: 0 };
     const roles = loadJson('角色档案_全.json');
     if (roles) index.roles = roles;
     const npcArchives = loadJson('NPC对话档案_DialoguePage.json');
     if (npcArchives) index.npcs = npcArchives;
+    // 时间线中的 NPC（含被提及角色如奇洛薇格）
+    const tl = loadJson('角色剧情时间线_全.json');
+    if (tl) {
+      index.timelineNpcs = tl.filter(t => !t.isSelf && t.lineCount > 0).map(t => ({
+        name: t.name, lineCount: t.lineCount, speakerCount: t.speakerCount,
+      })).sort((a, b) => b.lineCount - a.lineCount);
+    }
     const all = loadJson('全量文本表_46万.json');
     if (all) index.totalTexts = all.length;
     return index;
@@ -741,6 +832,13 @@ function startReader(outDir, port) {
       const npc = idx.npcs.find(n => n.name === name);
       if (!npc) return sendJson({ error: 'npc not found: ' + name });
       return sendJson({ npc });
+    }
+    if (pathname === '/api/timeline-npc') {
+      const name = url.searchParams.get('name');
+      const tl = loadJson('角色剧情时间线_全.json');
+      const entry = tl ? tl.find(t => t.name === name) : null;
+      if (!entry) return sendJson({ error: 'timeline npc not found: ' + name });
+      return sendJson({ entry });
     }
     if (pathname === '/api/dialogue') {
       const groupId = url.searchParams.get('gid');

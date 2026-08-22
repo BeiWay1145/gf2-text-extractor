@@ -93,6 +93,10 @@ function renderSidebar() {
     .filter(n => !q || n.name.toLowerCase().includes(q))
     .map(n => `<div class="item" data-kind="npc" data-name="${esc(n.name)}" onclick="openNpc('${esc(n.name)}')">${esc(n.name)} <span class="cnt">${n.dialogueCount}</span></div>`)
     .join('');
+  const tlNpcHtml = (index.timelineNpcs || [])
+    .filter(n => !q || n.name.toLowerCase().includes(q))
+    .map(n => `<div class="item" data-kind="tlnpc" data-name="${esc(n.name)}" onclick="openTimelineNpc('${esc(n.name)}')">${esc(n.name)} <span class="cnt">${n.lineCount}</span></div>`)
+    .join('');
   sideGroups.innerHTML = `
     <div class="group" id="group-role">
       <div class="group-head" onclick="toggleGroup('group-role')">
@@ -105,6 +109,12 @@ function renderSidebar() {
         <span>👥 NPC (${index.npcs.length})</span><span class="caret">▼</span>
       </div>
       <div class="group-body">${npcHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
+    </div>
+    <div class="group" id="group-tlnpc">
+      <div class="group-head" onclick="toggleGroup('group-tlnpc')">
+        <span>📜 剧情角色 (${(index.timelineNpcs || []).length})</span><span class="caret">▼</span>
+      </div>
+      <div class="group-body">${tlNpcHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
     </div>`;
   // 保持选中态
   if (currentView && currentView.kind === 'role') setActive('role', currentView.roleId);
@@ -177,10 +187,14 @@ async function openRole(gunId) {
     content.appendChild(sec.el); sections.push(sec);
   }
   if (timeline && timeline.lines) {
-    const sec = makeSection('📜 剧情出场', timeline.lines.map(l => ({
-      raw: l.text,
-      html: `<div class="line"><span class="speaker">${l.method === 'speaker' ? '🗣' : '↪'}</span>${esc(l.text)}<span class="src">${l.src} · id:${l.id}</span></div>`,
-    })));
+    const sec = makeSection('📜 剧情出场', timeline.lines.map(l => {
+      const tag = l.method === 'speaker' ? '🗣' : l.method === 'speaker-self' ? '💬' : '↪';
+      const title = l.method === 'speaker' ? '本人台词' : l.method === 'speaker-self' ? '疑似本人台词' : '提及';
+      return {
+        raw: l.text,
+        html: `<div class="line"><span class="speaker">${tag}</span>${esc(l.text)}<span class="src">${title} · ${l.src} · id:${l.id}</span></div>`,
+      };
+    }));
     content.appendChild(sec.el); sections.push(sec);
   }
   currentView = { kind: 'role', roleId: gunId, sections };
@@ -224,6 +238,33 @@ async function openNpc(name) {
   content.appendChild(sec.el); sections.push(sec);
   currentView = { kind: 'npc', npcName: name, sections };
 }
+// ---- 剧情角色（时间线 NPC）----
+async function openTimelineNpc(name) {
+  setActive('tlnpc', name);
+  const r = await fetch(`/api/timeline-npc?name=${encodeURIComponent(name)}`);
+  const { entry } = await r.json();
+  if (!entry) { content.innerHTML = '<div class="empty">角色不存在</div>'; return; }
+  const scope = addScopeSearch('🔍 在当前角色文本中搜索…');
+  content.innerHTML = '';
+  content.appendChild(scope);
+  const sections = [];
+  const headCard = document.createElement('div');
+  headCard.className = 'card';
+  headCard.innerHTML = `<h2>📜 ${esc(entry.name)} <span class="badge">剧情角色</span></h2>
+    <div class="meta">台词 ${entry.lineCount} 条 · 说话人标注 ${entry.speakerCount} 条</div>
+    <p>来自角色剧情时间线（含被提及台词）</p>`;
+  content.appendChild(headCard);
+  const sec = makeSection('💬 剧情台词', entry.lines.map(l => {
+    const tag = l.method === 'speaker' ? '🗣' : l.method === 'speaker-self' ? '💬' : '↪';
+    const title = l.method === 'speaker' ? '本人台词' : l.method === 'speaker-self' ? '疑似本人台词' : '提及';
+    return {
+      raw: l.text,
+      html: `<div class="line"><span class="speaker">${tag}</span>${esc(l.text)}<span class="src">${title} · ${l.src} · id:${l.id}</span></div>`,
+    };
+  }));
+  content.appendChild(sec.el); sections.push(sec);
+  currentView = { kind: 'tlnpc', npcName: name, sections };
+}
 // ---- 全文搜索 ----
 let searchTimer = null;
 searchBox.addEventListener('input', () => {
@@ -251,7 +292,9 @@ function highlight(html, q) {
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function setActive(kind, id) {
   document.querySelectorAll('#sideGroups .item').forEach(el => el.classList.remove('active'));
-  const sel = kind === 'role' ? `[data-kind="role"][data-id="${id}"]` : `[data-kind="npc"][data-name="${esc(id)}"]`;
+  const sel = kind === 'role' ? `[data-kind="role"][data-id="${id}"]`
+    : kind === 'tlnpc' ? `[data-kind="tlnpc"][data-name="${esc(id)}"]`
+    : `[data-kind="npc"][data-name="${esc(id)}"]`;
   const el = document.querySelector(sel);
   if (el) el.classList.add('active');
 }
