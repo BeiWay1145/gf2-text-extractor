@@ -16,7 +16,7 @@
 | `story` | 全量文本表（`LangPackageTable`：剧情/台词/UI/系统文本，46 万+ 条） |
 | `roles` | 64 名自机角色档案（名字/类型/简介/台词/好感语音/日志） |
 | `npc` | NPC 对话档案（DialoguePage 带说话人标注，156 名说话人） |
-| `timeline` | 角色剧情时间线（**331 名角色**：64 自机 + 267 NPC，含说话人标注） |
+| `timeline` | 角色剧情时间线（**158 名角色**：59 自机 + 99 NPC，仅本人台词） |
 | `utage` | 提取 3D 演出剧本（bundle → DialogueTask → 说话人台词，需 Python+UnityPy） |
 | `table` | 通用数据表解码（protobuf → JSON） |
 | `ab` | AssetBundle 解密（XOR → 标准 UnityFS） |
@@ -110,7 +110,7 @@ gf2_export/
 ├── 角色档案_全.json                  64名角色档案
 ├── 角色_<id>_<名字>.json            单角色档案
 ├── NPC对话档案_DialoguePage.json    156名说话人对话
-├── 角色剧情时间线_全.json            331名角色出场台词（含说话人标注）
+├── 角色剧情时间线_全.json            158名角色本人台词（确定性说话人标注）
 ├── 对话组全集.json                   1611 组带说话人对话（utage 产出）
 ├── utage剧本_3d演出.json            3D 演出剧本场景
 ├── 播放器_第1章数据.json            剧情播放器数据（第 1 章 PoC）

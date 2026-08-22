@@ -79,46 +79,29 @@ let currentView = null; // { kind: 'role'|'npc', title, sections: [{title, count
 async function loadIndex() {
   const r = await fetch('/api/index');
   index = await r.json();
-  $('#statLine').textContent = `${index.roles.length} 名自机角色 · ${index.npcs.length} 名NPC · ${index.totalTexts.toLocaleString()} 条文本`;
+  const tlN = (index.timelineNpcs || []).length;
+  $('#statLine').textContent = `${index.roles.length} 名自机角色 · ${tlN} 名剧情角色 · ${index.totalTexts.toLocaleString()} 条文本`;
   renderSidebar();
 }
-// ---- 侧栏（分组 + 过滤 + 折叠） ----
+// ---- 侧栏（单一"剧情角色"分组，默认折叠） ----
 function renderSidebar() {
   const q = roleFilter.value.trim().toLowerCase();
-  const roleHtml = index.roles
-    .filter(r => !q || r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q))
-    .map(r => `<div class="item" data-kind="role" data-id="${r.gunId}" onclick="openRole('${r.gunId}')">${esc(r.name)} <span class="cnt">${r.code}</span></div>`)
+  // 剧情角色 = 时间线中有本人台词的（自机 + NPC）
+  const allChars = (index.timelineNpcs || []);
+  const charHtml = allChars
+    .filter(c => !q || c.name.toLowerCase().includes(q))
+    .map(c => `<div class="item" data-kind="tlnpc" data-name="${esc(c.name)}" onclick="openTimelineNpc('${esc(c.name)}')">${esc(c.name)} <span class="cnt">${c.lineCount}</span></div>`)
     .join('');
-  const npcHtml = index.npcs
-    .filter(n => !q || n.name.toLowerCase().includes(q))
-    .map(n => `<div class="item" data-kind="npc" data-name="${esc(n.name)}" onclick="openNpc('${esc(n.name)}')">${esc(n.name)} <span class="cnt">${n.dialogueCount}</span></div>`)
-    .join('');
-  const tlNpcHtml = (index.timelineNpcs || [])
-    .filter(n => !q || n.name.toLowerCase().includes(q))
-    .map(n => `<div class="item" data-kind="tlnpc" data-name="${esc(n.name)}" onclick="openTimelineNpc('${esc(n.name)}')">${esc(n.name)} <span class="cnt">${n.lineCount}</span></div>`)
-    .join('');
+  // 默认折叠（collapsed class）
   sideGroups.innerHTML = `
-    <div class="group" id="group-role">
-      <div class="group-head" onclick="toggleGroup('group-role')">
-        <span>✦ 自机角色 (${index.roles.length})</span><span class="caret">▼</span>
+    <div class="group collapsed" id="group-chars">
+      <div class="group-head" onclick="toggleGroup('group-chars')">
+        <span>📜 剧情角色 (${allChars.length})</span><span class="caret">▼</span>
       </div>
-      <div class="group-body">${roleHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
-    </div>
-    <div class="group" id="group-npc">
-      <div class="group-head" onclick="toggleGroup('group-npc')">
-        <span>👥 NPC (${index.npcs.length})</span><span class="caret">▼</span>
-      </div>
-      <div class="group-body">${npcHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
-    </div>
-    <div class="group" id="group-tlnpc">
-      <div class="group-head" onclick="toggleGroup('group-tlnpc')">
-        <span>📜 剧情角色 (${(index.timelineNpcs || []).length})</span><span class="caret">▼</span>
-      </div>
-      <div class="group-body">${tlNpcHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
+      <div class="group-body">${charHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
     </div>`;
   // 保持选中态
-  if (currentView && currentView.kind === 'role') setActive('role', currentView.roleId);
-  if (currentView && currentView.kind === 'npc') setActive('npc', currentView.npcName);
+  if (currentView && currentView.kind === 'tlnpc') setActive('tlnpc', currentView.npcName);
 }
 function toggleGroup(id) {
   const g = document.getElementById(id);
@@ -238,7 +221,7 @@ async function openNpc(name) {
   content.appendChild(sec.el); sections.push(sec);
   currentView = { kind: 'npc', npcName: name, sections };
 }
-// ---- 剧情角色（时间线 NPC）----
+// ---- 剧情角色（本人台词）----
 async function openTimelineNpc(name) {
   setActive('tlnpc', name);
   const r = await fetch(`/api/timeline-npc?name=${encodeURIComponent(name)}`);
@@ -248,20 +231,30 @@ async function openTimelineNpc(name) {
   content.innerHTML = '';
   content.appendChild(scope);
   const sections = [];
-  const headCard = document.createElement('div');
-  headCard.className = 'card';
-  headCard.innerHTML = `<h2>📜 ${esc(entry.name)} <span class="badge">剧情角色</span></h2>
-    <div class="meta">台词 ${entry.lineCount} 条 · 说话人标注 ${entry.speakerCount} 条</div>
-    <p>来自角色剧情时间线（含被提及台词）</p>`;
-  content.appendChild(headCard);
-  const sec = makeSection('💬 剧情台词', entry.lines.map(l => {
-    const tag = l.method === 'speaker' ? '🗣' : l.method === 'speaker-self' ? '💬' : '↪';
-    const title = l.method === 'speaker' ? '本人台词' : l.method === 'speaker-self' ? '疑似本人台词' : '提及';
-    return {
-      raw: l.text,
-      html: `<div class="line"><span class="speaker">${tag}</span>${esc(l.text)}<span class="src">${title} · ${l.src} · id:${l.id}</span></div>`,
-    };
-  }));
+  // 自机角色附加档案
+  if (entry.isSelf) {
+    const role = (index.roles || []).find(x => x.name === name);
+    if (role) {
+      const headCard = document.createElement('div');
+      headCard.className = 'card';
+      headCard.innerHTML = `<h2>${esc(role.name)} <span class="badge">${esc(role.type || '')}</span> <span class="badge">${esc(role.code)}</span></h2>
+        <div class="meta">gunId: ${role.gunId} · 本人台词 ${entry.lineCount} 条</div>
+        <p><b>简介：</b>${esc(role.introduce || '无')}</p>
+        <p><b>开场台词：</b>${esc(role.dialogue || '无')}</p>`;
+      content.appendChild(headCard);
+    }
+  } else {
+    const headCard = document.createElement('div');
+    headCard.className = 'card';
+    headCard.innerHTML = `<h2>📜 ${esc(entry.name)} <span class="badge">剧情角色</span></h2>
+      <div class="meta">本人台词 ${entry.lineCount} 条</div>
+      <p>来自确定性说话人标注（DialoguePage 对话组 / 3D 演出）</p>`;
+    content.appendChild(headCard);
+  }
+  const sec = makeSection('💬 本人台词', entry.lines.map(l => ({
+    raw: l.text,
+    html: `<div class="line"><span class="speaker">🗣</span>${esc(l.text)}<span class="src">${l.src} · id:${l.id}</span></div>`,
+  })));
   content.appendChild(sec.el); sections.push(sec);
   currentView = { kind: 'tlnpc', npcName: name, sections };
 }
