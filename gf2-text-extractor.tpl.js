@@ -575,8 +575,70 @@ async function cmdAll(opts) {
 /* ================= 内嵌阅读器 ================= */
 // 内嵌 reader_index.html（SEA 打包时仅主文件会被打包，因此 HTML 以字符串形式内嵌）
 const EMBEDDED_HTML = __EMBEDDED_HTML__;
+const EMBEDDED_PLAYER_HTML = __EMBEDDED_PLAYER_HTML__;
 
 // 启动内嵌 HTTP 阅读器（无依赖）
+// ===== 播放器数据/语音/立绘服务 =====
+function buildPlayerScript(outDir) {
+  // 读取播放器数据（若存在）或组装基础剧本
+  const dataFile = path.join(outDir, '播放器_第1章数据.json');
+  if (fs.existsSync(dataFile)) {
+    const d = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+    // 组装台词序列（对话组 + Avg 台词混合）
+    const lines = [];
+    for (const g of (d.groups || [])) {
+      for (const dl of (g.dialogues || [])) {
+        lines.push({ speaker: dl.speaker || '旁白', text: dl.text, voice: dl.voice || null, bge: dl.bge || null });
+      }
+    }
+    // 若对话组为空则用 Avg 台词
+    if (!lines.length) {
+      for (const l of (d.avgLines || [])) lines.push({ speaker: '旁白', text: l.text });
+    }
+    return { title: d.title || '第一章·双摆推演', lines, background: null, avatars: d.avatars || {}, bgeList: d.bgeList || [], voices: (d.voices || []).slice(0, 20) };
+  }
+  return { title: '第一章·双摆推演', lines: [{ speaker: '旁白', text: '播放器数据未生成，请先运行数据生成步骤。' }], background: null, voices: [] };
+}
+
+function servePlayerVoice(res, outDir, voicePath) {
+  // 语音懒加载：AudioData path → ACB → vgmstream 转 wav
+  // PoC：若已有 wav 缓存直接返回，否则 404（提示接口预留）
+  const wavDir = path.join(outDir, 'audio_wav');
+  const safeName = voicePath.replace(/[^a-zA-Z0-9_\-\/]/g, '_');
+  const candidates = [
+    path.join(wavDir, safeName + '.wav'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) {
+      res.writeHead(200, { 'Content-Type': 'audio/wav' });
+      fs.createReadStream(c).pipe(res);
+      return;
+    }
+  }
+  res.writeHead(404, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: '语音未提取（接口预留）: ' + voicePath }));
+}
+
+function servePlayerAvatar(res, outDir, name) {
+  // 立绘：从 avatar PNG 缓存提供（UnityPy 提取结果）
+  const avatarDir = path.join(outDir, 'avatars');
+  const safe = name.replace(/[^a-zA-Z0-9_\u4e00-\u9fff]/g, '');
+  const candidates = [
+    path.join(avatarDir, safe + '.png'),
+    path.join(avatarDir, safe + '_Bust.png'),
+    path.join(avatarDir, safe + '_Whole.png'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) {
+      res.writeHead(200, { 'Content-Type': 'image/png' });
+      fs.createReadStream(c).pipe(res);
+      return;
+    }
+  }
+  res.writeHead(404, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: '立绘未提取: ' + name }));
+}
+
 function startReader(outDir, port) {
   const http = require('http');
   const cache = {};
@@ -622,6 +684,37 @@ function startReader(outDir, port) {
     if (pathname === '/' || pathname === '/index.html') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(EMBEDDED_HTML);
+      return;
+    }
+    if (pathname === '/player' || pathname === '/player.html') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(EMBEDDED_PLAYER_HTML);
+      return;
+    }
+    if (pathname === '/api/player/script') {
+      return sendJson(buildPlayerScript(outDir));
+    }
+    if (pathname === '/api/player/voice') {
+      const vp = url.searchParams.get('path') || '';
+      return servePlayerVoice(res, outDir, vp);
+    }
+    if (pathname === '/api/player/avatar') {
+      const nm = url.searchParams.get('name') || '';
+      return servePlayerAvatar(res, outDir, nm);
+    }
+    // 播放器静态资源（立绘/音效）
+    if (pathname.startsWith('/avatars/') || pathname.startsWith('/audio_wav/')) {
+      const rel = pathname.slice(1);
+      const full = path.join(outDir, rel);
+      if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+        const ext = path.extname(full).toLowerCase();
+        const mime = ext === '.png' ? 'image/png' : ext === '.wav' ? 'audio/wav' : 'application/octet-stream';
+        res.writeHead(200, { 'Content-Type': mime });
+        fs.createReadStream(full).pipe(res);
+        return;
+      }
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: '静态资源不存在' }));
       return;
     }
     if (!pathname.startsWith('/api/')) {

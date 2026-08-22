@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GF2 追放 · 剧情播放器</title>
+<style>
+  :root {
+    --bg: #0f1220; --panel: #1a1e33; --panel2: #232946;
+    --text: #e8eaf6; --dim: #9aa3c7; --accent: #f0af14;
+    --line: #2c3352; --hover: #2b3154;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: var(--bg); color: var(--text); overflow: hidden; height: 100vh; }
+  #stage {
+    position: relative; width: 100%; height: 100%;
+    background: linear-gradient(180deg, #1a1e33 0%, #0f1220 100%);
+    overflow: hidden;
+  }
+  #bgLayer {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center;
+    transition: background-image .8s ease;
+  }
+  #bgLayer::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(15,18,32,0) 55%, rgba(15,18,32,.85) 100%);
+  }
+  .charLayer {
+    position: absolute; bottom: 22%;
+    height: 72%;
+    transition: left .6s ease, opacity .5s ease, transform .5s ease;
+    filter: drop-shadow(0 8px 24px rgba(0,0,0,.5));
+  }
+  .charLayer.left { left: 12%; }
+  .charLayer.right { left: 52%; }
+  .charLayer.center { left: 32%; }
+  .charLayer img { height: 100%; object-fit: contain; }
+  .charLayer.enter { animation: slideIn .6s ease; }
+  .charLayer.exit { opacity: 0; transform: translateX(60px); }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(-60px); } to { opacity: 1; transform: none; } }
+  #dialogBox {
+    position: absolute; left: 4%; right: 4%; bottom: 12%;
+    background: rgba(15,18,32,.92); border: 1px solid var(--line);
+    border-radius: 12px; padding: 18px 24px; min-height: 150px;
+    box-shadow: 0 4px 24px rgba(0,0,0,.5);
+  }
+  #speakerName {
+    color: var(--accent); font-size: 17px; font-weight: bold; margin-bottom: 8px;
+  }
+  #dialogText {
+    font-size: 16px; line-height: 1.8; min-height: 60px;
+  }
+  #dialogText .typing { border-right: 2px solid var(--accent); animation: blink .8s step-end infinite; }
+  @keyframes blink { 50% { border-color: transparent; } }
+  #controls {
+    position: absolute; left: 4%; right: 4%; bottom: 3%;
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(15,18,32,.9); border: 1px solid var(--line);
+    border-radius: 10px; padding: 8px 14px; flex-wrap: wrap;
+  }
+  .cbtn {
+    background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px;
+    display: flex; align-items: center; gap: 6px; transition: all .15s;
+  }
+  .cbtn:hover { background: var(--hover); border-color: var(--accent); }
+  .cbtn.active { background: var(--accent); color: #1a1e33; border-color: var(--accent); font-weight: bold; }
+  .cbtn svg { width: 15px; height: 15px; }
+  #progress { flex: 1; height: 4px; background: var(--panel2); border-radius: 2px; position: relative; }
+  #progressFill { height: 100%; width: 0%; background: var(--accent); border-radius: 2px; transition: width .3s; }
+  #progressLabel { font-size: 12px; color: var(--dim); min-width: 70px; text-align: right; }
+  #historyPanel {
+    position: absolute; inset: 0; background: rgba(15,18,32,.97);
+    overflow-y: auto; padding: 30px; display: none; z-index: 10;
+  }
+  #historyPanel.open { display: block; }
+  #historyPanel h2 { color: var(--accent); margin-bottom: 20px; }
+  .hitem { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.7; }
+  .hitem .hs { color: var(--accent); font-weight: bold; margin-right: 10px; }
+  .hitem .ht { color: var(--dim); }
+  #sceneTitle {
+    position: absolute; top: 4%; left: 50%; transform: translateX(-50%);
+    background: rgba(15,18,32,.7); border: 1px solid var(--line); border-radius: 20px;
+    padding: 6px 20px; font-size: 13px; color: var(--dim); z-index: 5;
+  }
+  body.ui-hidden #controls { display: none; }
+  body.ui-hidden #dialogBox { display: none; }
+  body.ui-hidden #sceneTitle { display: none; }
+  body.ui-hidden #historyPanel { display: none !important; }
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="sceneTitle">第一章·双摆推演</div>
+  <div id="bgLayer"></div>
+  <div id="chars"></div>
+  <div id="dialogBox">
+    <div id="speakerName"></div>
+    <div id="dialogText"></div>
+  </div>
+  <div id="controls">
+    <button class="cbtn" id="btnHistory" title="历史记录">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>历史
+    </button>
+    <button class="cbtn" id="btnHide" title="隐藏UI">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>隐藏
+    </button>
+    <button class="cbtn" id="btnAuto" title="自动播放">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>自动
+    </button>
+    <button class="cbtn" id="btnSpeed" title="快进倍速">快进 x1</button>
+    <button class="cbtn" id="btnSkipLine" title="跳至下一句">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18l8.5-6L4 6v12z"/><path d="M13 6v12l8.5-6L13 6z"/></svg>下一句
+    </button>
+    <button class="cbtn" id="btnSkipAll" title="全部跳过">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12z"/><path d="M14 6v12l8.5-6L14 6z"/></svg>跳过
+    </button>
+    <div id="progress"><div id="progressFill"></div></div>
+    <span id="progressLabel">0 / 0</span>
+  </div>
+</div>
+<div id="historyPanel">
+  <h2>📜 历史记录</h2>
+  <div id="historyList"></div>
+</div>
+
+<script>
+// ===== 播放器核心 =====
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), bgLayer = $('#bgLayer'), charsEl = $('#chars');
+const speakerEl = $('#speakerName'), textEl = $('#dialogText');
+const progressFill = $('#progressFill'), progressLabel = $('#progressLabel');
+const historyPanel = $('#historyPanel'), historyList = $('#historyList');
+
+let script = [];       // 台词数组
+let idx = 0;           // 当前句
+let autoMode = false;
+let speed = 1;
+let typingTimer = null;
+let history = [];
+
+// ===== 数据加载 =====
+async function loadScript() {
+  try {
+    const r = await fetch('/api/player/script');
+    const data = await r.json();
+    script = data.lines || [];
+    scriptAvatars = data.avatars || {};
+    if (!script.length) throw new Error('剧本为空');
+    // 初始化场景
+    if (data.background) bgLayer.style.backgroundImage = `url(${data.background})`;
+    $('#sceneTitle').textContent = data.title || '第一章·双摆推演';
+    playLine(0);
+  } catch (e) {
+    textEl.textContent = '加载失败: ' + e.message;
+  }
+}
+
+// ===== 台词播放 =====
+function playLine(i) {
+  if (i < 0 || i >= script.length) return;
+  idx = i;
+  const line = script[i];
+  // 说话人
+  speakerEl.textContent = line.speaker || '';
+  // 打字机效果
+  typeText(line.text || '');
+  // 立绘更新（按台词指定）
+  updateChars(line);
+  // 进度
+  progressFill.style.width = ((i + 1) / script.length * 100) + '%';
+  progressLabel.textContent = (i + 1) + ' / ' + script.length;
+  // 记录历史
+  history.push({ speaker: line.speaker || '旁白', text: line.text || '' });
+  // 语音（懒加载）
+  playVoice(line);
+  // 自动模式定时
+  if (autoMode) scheduleAuto();
+}
+
+function typeText(full) {
+  clearInterval(typingTimer);
+  textEl.textContent = '';
+  let pos = 0;
+  const step = Math.max(1, Math.floor(speed));
+  typingTimer = setInterval(() => {
+    pos += step;
+    textEl.textContent = full.slice(0, pos) + '▍';
+    if (pos >= full.length) {
+      clearInterval(typingTimer);
+      textEl.textContent = full;
+    }
+  }, 30 / speed);
+}
+
+function scheduleAuto() {
+  clearTimeout(window.__autoTimer);
+  window.__autoTimer = setTimeout(() => {
+    if (idx < script.length - 1) playLine(idx + 1);
+    else stopAuto();
+  }, 2500 / speed);
+}
+
+// ===== 立绘 =====
+let scriptAvatars = {}; // 从剧本数据加载的立绘映射
+function updateChars(line) {
+  const name = line.speaker || '';
+  const prevName = window.__lastSpeaker;
+  if (name && name !== prevName) {
+    charsEl.innerHTML = '';
+    if (name !== '指挥官' && name !== '旁白') {
+      // 尝试匹配立绘：Avatar_Whole_<角色>
+      const keys = Object.keys(scriptAvatars || {});
+      const matched = keys.find(k => k.includes(name) && k.includes('Whole'));
+      if (matched) {
+        const img = document.createElement('div');
+        img.className = 'charLayer center enter';
+        img.innerHTML = `<img src="${scriptAvatars[matched]}" onerror="this.parentElement.style.display='none'">`;
+        charsEl.appendChild(img);
+      }
+    }
+  }
+  window.__lastSpeaker = name;
+}
+
+// ===== 语音（懒加载：优先 BGE 音效，人声接口预留）=====
+let currentAudio = null;
+function playVoice(line) {
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  // 优先 BGE 音效（已提取），人声 voice 接口预留
+  const src = line.bge || line.voice;
+  if (src) {
+    const a = new Audio(src);
+    a.playbackRate = speed;
+    a.play().catch(() => {});
+    currentAudio = a;
+  }
+}
+
+// ===== 控制 =====
+$('#btnHistory').addEventListener('click', () => {
+  historyPanel.classList.toggle('open');
+  if (historyPanel.classList.contains('open')) {
+    historyList.innerHTML = history.map(h =>
+      `<div class="hitem"><span class="hs">${esc(h.speaker)}</span><span class="ht">${esc(h.text)}</span></div>`
+    ).join('');
+    historyPanel.scrollTop = historyPanel.scrollHeight;
+  }
+});
+$('#btnHide').addEventListener('click', () => document.body.classList.toggle('ui-hidden'));
+$('#btnAuto').addEventListener('click', () => {
+  autoMode = !autoMode;
+  $('#btnAuto').classList.toggle('active', autoMode);
+  if (autoMode) scheduleAuto(); else clearTimeout(window.__autoTimer);
+});
+$('#btnSpeed').addEventListener('click', () => {
+  speed = speed >= 4 ? 1 : speed * 2;
+  $('#btnSpeed').textContent = '快进 x' + speed;
+});
+$('#btnSkipLine').addEventListener('click', () => {
+  if (idx < script.length - 1) playLine(idx + 1);
+});
+$('#btnSkipAll').addEventListener('click', () => {
+  playLine(script.length - 1);
+  stopAuto();
+});
+function stopAuto() { autoMode = false; $('#btnAuto').classList.remove('active'); }
+// 点击对话框 = 下一句
+$('#dialogBox').addEventListener('click', () => {
+  if (idx < script.length - 1) playLine(idx + 1);
+});
+// 点击舞台空白 = 切换 UI 隐藏（长按不方便，用双击）
+stage.addEventListener('dblclick', () => document.body.classList.toggle('ui-hidden'));
+
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+loadScript();
+</script>
+</body>
+</html>
