@@ -699,6 +699,13 @@ function startReader(outDir, port) {
     }
     const all = loadJson('全量文本表_46万.json');
     if (all) index.totalTexts = all.length;
+    // 活动角色时间线（Utage 剧本 ChapterA22 说话人台词）
+    const atl = loadJson('活动角色时间线_活动A22.json');
+    if (atl) {
+      index.activityNpcs = atl.filter(t => t.lineCount > 0).map(t => ({
+        name: t.name, gunId: t.gunId, isSelf: !!t.isSelf, lineCount: t.lineCount,
+      })).sort((a, b) => (a.isSelf === b.isSelf) ? (b.lineCount - a.lineCount) : (a.isSelf ? -1 : 1));
+    }
     return index;
   }
   function searchTexts(query, maxResults) {
@@ -787,6 +794,13 @@ function startReader(outDir, port) {
       const tl = loadJson('角色剧情时间线_全.json');
       const entry = tl ? tl.find(t => t.name === name) : null;
       if (!entry) return sendJson({ error: 'timeline npc not found: ' + name });
+      return sendJson({ entry });
+    }
+    if (pathname === '/api/activity-npc') {
+      const name = url.searchParams.get('name');
+      const tl = loadJson('活动角色时间线_活动A22.json');
+      const entry = tl ? tl.find(t => t.name === name) : null;
+      if (!entry) return sendJson({ error: 'activity npc not found: ' + name });
       return sendJson({ entry });
     }
     if (pathname === '/api/dialogue') {

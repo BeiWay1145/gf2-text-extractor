@@ -1,6 +1,6 @@
 {
   "name": "gf2-text-extractor",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "《少女前线2：追放》游戏文本提取器 —— 解包剧情文本、角色档案、NPC 对话与剧情时间线",
   "main": "gf2-text-extractor.js",
   "bin": {

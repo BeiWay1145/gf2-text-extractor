@@ -83,7 +83,7 @@ async function loadIndex() {
   $('#statLine').textContent = `${index.roles.length} 名自机角色 · ${tlN} 名剧情角色 · ${index.totalTexts.toLocaleString()} 条文本`;
   renderSidebar();
 }
-// ---- 侧栏（单一"剧情角色"分组，默认折叠） ----
+// ---- 侧栏（剧情角色 + 活动剧情 分组，默认折叠） ----
 function renderSidebar() {
   const q = roleFilter.value.trim().toLowerCase();
   // 剧情角色 = 时间线中有本人台词的（自机 + NPC）
@@ -92,6 +92,12 @@ function renderSidebar() {
     .filter(c => !q || c.name.toLowerCase().includes(q))
     .map(c => `<div class="item" data-kind="tlnpc" data-name="${esc(c.name)}" onclick="openTimelineNpc('${esc(c.name)}')">${esc(c.name)} <span class="cnt">${c.lineCount}</span></div>`)
     .join('');
+  // 活动剧情角色（Utage 剧本 ChapterA22 说话人台词）
+  const actChars = (index.activityNpcs || []);
+  const actHtml = actChars
+    .filter(c => !q || c.name.toLowerCase().includes(q))
+    .map(c => `<div class="item" data-kind="actnpc" data-name="${esc(c.name)}" onclick="openActivityNpc('${esc(c.name)}')">🎭 ${esc(c.name)} <span class="cnt">${c.lineCount}</span></div>`)
+    .join('');
   // 默认折叠（collapsed class）
   sideGroups.innerHTML = `
     <div class="group collapsed" id="group-chars">
@@ -99,9 +105,16 @@ function renderSidebar() {
         <span>📜 剧情角色 (${allChars.length})</span><span class="caret">▼</span>
       </div>
       <div class="group-body">${charHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
+    </div>
+    <div class="group collapsed" id="group-activity">
+      <div class="group-head" onclick="toggleGroup('group-activity')">
+        <span>🎭 活动剧情·说话人台词 (${actChars.length})</span><span class="caret">▼</span>
+      </div>
+      <div class="group-body">${actHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
     </div>`;
   // 保持选中态
   if (currentView && currentView.kind === 'tlnpc') setActive('tlnpc', currentView.npcName);
+  if (currentView && currentView.kind === 'actnpc') setActive('actnpc', currentView.npcName);
 }
 function toggleGroup(id) {
   const g = document.getElementById(id);
@@ -258,6 +271,34 @@ async function openTimelineNpc(name) {
   content.appendChild(sec.el); sections.push(sec);
   currentView = { kind: 'tlnpc', npcName: name, sections };
 }
+// ---- 活动剧情角色（Utage 剧本说话人台词） ----
+async function openActivityNpc(name) {
+  setActive('actnpc', name);
+  const r = await fetch(`/api/activity-npc?name=${encodeURIComponent(name)}`);
+  const { entry } = await r.json();
+  if (!entry) { content.innerHTML = '<div class="empty">角色不存在</div>'; return; }
+  const scope = addScopeSearch('🔍 在当前角色文本中搜索…');
+  content.innerHTML = '';
+  content.appendChild(scope);
+  const sections = [];
+  const headCard = document.createElement('div');
+  headCard.className = 'card';
+  headCard.innerHTML = `<h2>🎭 ${esc(entry.name)} <span class="badge">${entry.isSelf ? '自机' : '剧情角色'}</span></h2>
+    <div class="meta">活动剧情（ChapterA22）本人台词 ${entry.lineCount} 条</div>
+    <p>来源：Utage 剧本说话人标注（活动"双摆推演"周边剧情）</p>`;
+  content.appendChild(headCard);
+  // 按场景分组展示
+  const byScene = {};
+  for (const l of entry.lines) { (byScene[l.scene] = byScene[l.scene] || []).push(l); }
+  for (const [scene, lines] of Object.entries(byScene)) {
+    const sec = makeSection(`📽 ${scene}（${lines.length} 条）`, lines.map(l => ({
+      raw: l.text,
+      html: `<div class="line"><span class="speaker">${esc(l.speaker)}</span>${esc(l.text)}<span class="src">活动剧本 · id:${l.id}</span></div>`,
+    })));
+    content.appendChild(sec.el); sections.push(sec);
+  }
+  currentView = { kind: 'actnpc', npcName: name, sections };
+}
 // ---- 全文搜索 ----
 let searchTimer = null;
 searchBox.addEventListener('input', () => {
@@ -287,6 +328,7 @@ function setActive(kind, id) {
   document.querySelectorAll('#sideGroups .item').forEach(el => el.classList.remove('active'));
   const sel = kind === 'role' ? `[data-kind="role"][data-id="${id}"]`
     : kind === 'tlnpc' ? `[data-kind="tlnpc"][data-name="${esc(id)}"]`
+    : kind === 'actnpc' ? `[data-kind="actnpc"][data-name="${esc(id)}"]`
     : `[data-kind="npc"][data-name="${esc(id)}"]`;
   const el = document.querySelector(sel);
   if (el) el.classList.add('active');
