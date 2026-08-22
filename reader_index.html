@@ -127,11 +127,18 @@ function renderSidebar() {
         <span>📖 主线·明文说话人 (${mainSpeakers.length})</span><span class="caret">▼</span>
       </div>
       <div class="group-body">${mlHtml}${mxHtml}${msHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
+    </div>
+    <div class="group collapsed" id="group-books">
+      <div class="group-head" onclick="toggleGroup('group-books')">
+        <span>📚 全剧本台词 (${index.booksTotal || 0})</span><span class="caret">▼</span>
+      </div>
+      <div class="group-body">${(index.booksSpeakers || []).filter(s => !q || s.name.toLowerCase().includes(q)).slice(0, 300).map(s => `<div class="item" data-kind="bookspk" data-name="${esc(s.name)}" onclick="openBooksSpeaker('${esc(s.name)}')">${esc(s.name)} <span class="cnt">${s.count}</span></div>`).join('') || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
     </div>`;
   // 保持选中态
   if (currentView && currentView.kind === 'tlnpc') setActive('tlnpc', currentView.npcName);
   if (currentView && currentView.kind === 'actnpc') setActive('actnpc', currentView.npcName);
   if (currentView && currentView.kind === 'mspk') setActive('mspk', currentView.npcName);
+  if (currentView && currentView.kind === 'bookspk') setActive('bookspk', currentView.npcName);
 }
 function toggleGroup(id) {
   const g = document.getElementById(id);
@@ -399,6 +406,34 @@ async function openMainExtract() {
   content.appendChild(encSec.el); sections.push(encSec);
   currentView = { kind: 'mainextract', sections };
 }
+// ---- 全剧本台词（anime-shooting-cn 解包的 1979 个 Utage 剧本） ----
+async function openBooksSpeaker(name) {
+  setActive('bookspk', name);
+  const r = await fetch(`/api/books-speaker?name=${encodeURIComponent(name)}`);
+  const { entry } = await r.json();
+  if (!entry) { content.innerHTML = '<div class="empty">说话人不存在</div>'; return; }
+  const scope = addScopeSearch('🔍 在当前说话人剧本台词中搜索…');
+  content.innerHTML = '';
+  content.appendChild(scope);
+  const sections = [];
+  const headCard = document.createElement('div');
+  headCard.className = 'card';
+  headCard.innerHTML = `<h2>📚 ${esc(entry.name)} <span class="badge">全剧本台词</span></h2>
+    <div class="meta">${entry.lines.length} 条 · 来源：anime-shooting-cn 仓库解包的 Utage 剧本（1979 个 .book.json）</div>
+    <p>说话人来自剧本 Text 命令（Arg2 显示名）· 台词 = 文本 ID → AvgContent 台词表</p>`;
+  content.appendChild(headCard);
+  // 按剧本分组
+  const byBook = {};
+  for (const l of entry.lines) (byBook[l.book] = byBook[l.book] || []).push(l);
+  for (const [book, lines] of Object.entries(byBook)) {
+    const sec = makeSection(`📽 ${book}（${lines.length}）`, lines.slice(0, 100).map(l => ({
+      raw: l.text,
+      html: `<div class="line"><span class="speaker">${esc(l.speaker)}</span>${esc(l.text)}<span class="src">${l.book} · id:${l.text_id}</span></div>`,
+    })));
+    content.appendChild(sec.el); sections.push(sec);
+  }
+  currentView = { kind: 'bookspk', npcName: name, sections };
+}
 // ---- 全文搜索 ----
 let searchTimer = null;
 searchBox.addEventListener('input', () => {
@@ -430,6 +465,7 @@ function setActive(kind, id) {
     : kind === 'tlnpc' ? `[data-kind="tlnpc"][data-name="${esc(id)}"]`
     : kind === 'actnpc' ? `[data-kind="actnpc"][data-name="${esc(id)}"]`
     : kind === 'mspk' ? `[data-kind="mspk"][data-name="${esc(id)}"]`
+    : kind === 'bookspk' ? `[data-kind="bookspk"][data-name="${esc(id)}"]`
     : `[data-kind="npc"][data-name="${esc(id)}"]`;
   const el = document.querySelector(sel);
   if (el) el.classList.add('active');

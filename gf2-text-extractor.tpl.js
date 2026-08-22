@@ -727,6 +727,12 @@ function startReader(outDir, port) {
         encCommands: mx.encoded_format_commands, encSpeakers: mx.encoded_speakers,
       };
     }
+    // 全剧本台词（anime-shooting-cn 仓库解包的 1979 个 .book.json → Utage StringGrid 明文）
+    const bk = loadJson('主线_全剧本_台词_最终.json');
+    if (bk) {
+      index.booksTotal = bk.total_lines;
+      index.booksSpeakers = Object.keys(bk.speakers).map(n => ({ name: n, count: bk.speakers[n].length }));
+    }
     return index;
   }
   function searchTexts(query, maxResults) {
@@ -840,6 +846,13 @@ function startReader(outDir, port) {
       const mx = loadJson('主线_台词_全量提取.json');
       if (!mx) return sendJson({ error: 'main extract not found' });
       return sendJson({ data: mx });
+    }
+    if (pathname === '/api/books-speaker') {
+      const name = url.searchParams.get('name');
+      const bk = loadJson('主线_全剧本_台词_最终.json');
+      const lines = bk && bk.speakers ? bk.speakers[name] : null;
+      if (!lines) return sendJson({ error: 'books speaker not found: ' + name });
+      return sendJson({ entry: { name, lines } });
     }
     if (pathname === '/api/dialogue') {
       const groupId = url.searchParams.get('gid');
