@@ -106,6 +106,8 @@ function renderSidebar() {
     .join('');
   const mainLines = index.mainLines || {};
   const mlHtml = `<div class="item" data-kind="mainlines" onclick="openMainLines()">💬 主线台词库（明文ID）<span class="cnt">${mainLines.total || 0}</span></div>`;
+  const mx = index.mainExtract || {};
+  const mxHtml = `<div class="item" data-kind="mainextract" onclick="openMainExtract()">📊 主线全量提取（明文+编码）<span class="cnt">${mx.encCommands || 0}</span></div>`;
   // 默认折叠（collapsed class）
   sideGroups.innerHTML = `
     <div class="group collapsed" id="group-chars">
@@ -124,7 +126,7 @@ function renderSidebar() {
       <div class="group-head" onclick="toggleGroup('group-mainspeakers')">
         <span>📖 主线·明文说话人 (${mainSpeakers.length})</span><span class="caret">▼</span>
       </div>
-      <div class="group-body">${mlHtml}${msHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
+      <div class="group-body">${mlHtml}${mxHtml}${msHtml || '<div class="empty" style="padding:10px">无匹配</div>'}</div>
     </div>`;
   // 保持选中态
   if (currentView && currentView.kind === 'tlnpc') setActive('tlnpc', currentView.npcName);
@@ -366,6 +368,36 @@ async function openMainLines() {
     content.appendChild(sec.el); sections.push(sec);
   }
   currentView = { kind: 'mainlines', sections };
+}
+// ---- 主线全量提取（明文台词 + 编码命令统计） ----
+async function openMainExtract() {
+  setActive('mainextract', '');
+  const r = await fetch('/api/main-extract');
+  const { data } = await r.json();
+  if (!data) { content.innerHTML = '<div class="empty">数据不存在</div>'; return; }
+  const scope = addScopeSearch('🔍 在提取结果中搜索…');
+  content.innerHTML = '';
+  content.appendChild(scope);
+  const sections = [];
+  const headCard = document.createElement('div');
+  headCard.className = 'card';
+  headCard.innerHTML = `<h2>📊 主线全量提取 <span class="badge">追加区逆向</span></h2>
+    <div class="meta">明文台词 ${data.plain_format_lines} 条（${data.plain_speakers} 说话人）· 编码命令 ${data.encoded_format_commands} 个（${data.encoded_speakers} 说话人）</div>
+    <p>明文格式：台词 = 文本 ID → AvgContent 台词表（已解码）<br>编码格式：说话人显示名已提取，台词文本为 GF2 私有编码（未解码）</p>`;
+  content.appendChild(headCard);
+  // 明文说话人台词
+  const plainSec = makeSection('💬 明文台词（已解码）', Object.entries(data.plain_lines_by_speaker || {}).map(([sp, lines]) => ({
+    raw: sp,
+    html: `<div class="sub-sec">${esc(sp)}（${lines.length}）</div>` + lines.slice(0, 20).map(l => `<div class="line"><span class="speaker">${esc(sp)}</span>${esc(l.text)}<span class="src">id:${l.text_id}</span></div>`).join(''),
+  })));
+  content.appendChild(plainSec.el); sections.push(plainSec);
+  // 编码说话人
+  const encSec = makeSection('🔒 编码命令说话人（台词未解码）', Object.entries(data.encoded_commands_by_speaker || {}).map(([sp, cmds]) => ({
+    raw: sp,
+    html: `<div class="line"><span class="speaker">${esc(sp)}</span>${cmds.length} 个命令 · 首命令编码段 ${cmds[0].enc_len}B<span class="src">${cmds.map(c => c.bundle).slice(0, 3).join(', ')}…</span></div>`,
+  })));
+  content.appendChild(encSec.el); sections.push(encSec);
+  currentView = { kind: 'mainextract', sections };
 }
 // ---- 全文搜索 ----
 let searchTimer = null;

@@ -719,6 +719,14 @@ function startReader(outDir, port) {
     if (ml) {
       index.mainLines = { total: ml.total, speakerCount: ml.speaker_count };
     }
+    // 全量提取（明文台词 + 编码命令说话人/编码段）
+    const mx = loadJson('主线_台词_全量提取.json');
+    if (mx) {
+      index.mainExtract = {
+        plainLines: mx.plain_format_lines, plainSpeakers: mx.plain_speakers,
+        encCommands: mx.encoded_format_commands, encSpeakers: mx.encoded_speakers,
+      };
+    }
     return index;
   }
   function searchTexts(query, maxResults) {
@@ -827,6 +835,11 @@ function startReader(outDir, port) {
       const ml = loadJson('主线_追加区台词_明文ID.json');
       if (!ml) return sendJson({ error: 'main lines not found' });
       return sendJson({ data: ml });
+    }
+    if (pathname === '/api/main-extract') {
+      const mx = loadJson('主线_台词_全量提取.json');
+      if (!mx) return sendJson({ error: 'main extract not found' });
+      return sendJson({ data: mx });
     }
     if (pathname === '/api/dialogue') {
       const groupId = url.searchParams.get('gid');
