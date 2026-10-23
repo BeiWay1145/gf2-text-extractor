@@ -1,13 +1,27 @@
 # 立绘提取脚本：从 Avatar bundle 提取角色立绘 PNG（含差分）
+# 依赖: python + UnityPy (pip install --index-url http://pypi.tuna.tsinghua.edu.cn/simple UnityPy)
+# 用法: python extract_avatars.py [AssetBundles_Windows目录] [输出目录]
+#       或设置环境变量 GF2_DATA / GF2_OUT
 import sys
-sys.path.insert(0, 'C:\\Users\\BeiWay1145\\AppData\\Local\\Temp\\unitypy-src')
-import UnityPy
-import io, os
+import os
 
-AB_DIR = r'D:\Game\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\Data\AssetBundles_Windows'
-OUT_DIR = r'D:\Game\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\dsh_export\avatars'
+try:
+    import UnityPy
+except ImportError:
+    print('需要 UnityPy 才能提取立绘。安装:')
+    print('  pip install --index-url http://pypi.tuna.tsinghua.edu.cn/simple UnityPy')
+    sys.exit(2)
+
+import io
+
+DEFAULT_DATA = os.environ.get('GF2_DATA', r'E:\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\Data')
+DEFAULT_OUT = os.environ.get('GF2_OUT', os.path.join(DEFAULT_DATA, '..', '..', 'gf2_export'))
+
+AB_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.join(DEFAULT_DATA, 'AssetBundles_Windows')
+OUT_DIR = sys.argv[2] if len(sys.argv) > 2 else os.path.join(DEFAULT_OUT, 'avatars')
 os.makedirs(OUT_DIR, exist_ok=True)
 KEY = bytes([0x55, 0x6E, 0x69, 0x74, 0x79, 0x46, 0x53, 0x00, 0x00, 0x00, 0x00, 0x07, 0x35, 0x2E, 0x78, 0x2E])
+
 
 def decrypt_head(data):
     n = min(len(KEY), len(data))

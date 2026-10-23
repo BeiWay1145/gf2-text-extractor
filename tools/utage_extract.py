@@ -5,7 +5,9 @@ import sys
 import os
 import json
 
-AB_DIR = sys.argv[1] if len(sys.argv) > 1 else r'D:\Game\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\Data\AssetBundles_Windows'
+# 默认路径可用环境变量 GF2_DATA 覆盖；建议始终用命令行参数显式传入
+DEFAULT_DATA = os.environ.get('GF2_DATA', r'E:\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\Data')
+AB_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.join(DEFAULT_DATA, 'AssetBundles_Windows')
 OUT_JSON = sys.argv[2] if len(sys.argv) > 2 else 'utage_groupids.json'
 
 KEY = bytes([0x55, 0x6E, 0x69, 0x74, 0x79, 0x46, 0x53, 0x00, 0x00, 0x00, 0x00, 0x07, 0x35, 0x2E, 0x78, 0x2E])

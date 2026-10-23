@@ -1,12 +1,17 @@
-// 按需提取脚本：ACB → wav（Node 封装 vgmstream，供播放器懒加载）
+// 按需提取脚本：ACB → wav（Node 封装 vgmstream）
+// 依赖：vgmstream-cli 可执行文件
+// 用法: node extract_audio.js [acb文件名] [输出子目录名]
+//       路径可用环境变量覆盖：GF2_DATA / GF2_OUT / VGMSTREAM
 'use strict';
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const VGMSTREAM = 'C:\\Users\\BeiWay1145\\AppData\\Local\\Temp\\dsh-tools\\vgmstream\\vgmstream-cli.exe';
-const ACB_DIR = 'D:\\Game\\GF2Exilium\\GF2 Game\\GF2_Exilium_Data\\LocalCache\\Data\\AssetBundles_Windows\\Assets\\ArtsResource\\Audio\\CriWare';
-const WAV_DIR = 'D:\\Game\\GF2Exilium\\GF2 Game\\GF2_Exilium_Data\\LocalCache\\dsh_export\\audio_wav';
+const GF2_DATA = process.env.GF2_DATA || 'E:\\GF2Exilium\\GF2 Game\\GF2_Exilium_Data\\LocalCache\\Data';
+const GF2_OUT = process.env.GF2_OUT || path.resolve(GF2_DATA, '..', '..', 'gf2_export');
+const VGMSTREAM = process.env.VGMSTREAM || 'vgmstream-cli';
+const ACB_DIR = path.join(GF2_DATA, 'AssetBundles_Windows', 'Assets', 'ArtsResource', 'Audio', 'CriWare');
+const WAV_DIR = path.join(GF2_OUT, 'audio_wav');
 
 // 提取单个 ACB 的全部 subsong（按 stream name 命名）
 function extractAcb(acbName, outSubdir) {
@@ -38,9 +43,10 @@ function extractAcb(acbName, outSubdir) {
   return { ok: true, count, done, outDir };
 }
 
-// 测试：提取 BGE_AVG_Chapter01（113 个流）
+// 默认示例：提取 BGE_AVG_Chapter01（113 个流）
 const acbName = process.argv[2] || 'BGE_AVG_Chapter01.acb';
+const outSubdir = process.argv[3] || acbName.replace(/\.acb$/, '');
 console.log('开始提取', acbName, '...');
 const t0 = Date.now();
-const r = extractAcb(acbName, 'chapter01');
+const r = extractAcb(acbName, outSubdir);
 console.log('结果:', JSON.stringify(r), '| 耗时:', ((Date.now() - t0) / 1000).toFixed(1) + 's');
