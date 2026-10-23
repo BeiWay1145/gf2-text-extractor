@@ -14,7 +14,9 @@ except ImportError:
 
 import io
 
-DEFAULT_DATA = os.environ.get('GF2_DATA', r'E:\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\Data')
+# 默认数据目录：优先环境变量 GF2_DATA，其次仓库内 _data（若存在）
+DEFAULT_DATA = os.environ.get('GF2_DATA') or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '_data')
 DEFAULT_OUT = os.environ.get('GF2_OUT', os.path.join(DEFAULT_DATA, '..', '..', 'gf2_export'))
 
 AB_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.join(DEFAULT_DATA, 'AssetBundles_Windows')

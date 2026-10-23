@@ -6,7 +6,7 @@
  * 没有遗漏 wiki 上拿不到的稀有剧情（誓约 / 同调演练）。
  *
  * 用法:
- *   node test/acceptance.js --data "E:/GF2Exilium/GF2 Game/GF2_Exilium_Data/LocalCache/Data"
+ *   node test/acceptance.js --data "<游戏Data目录>"    # 含 Table/ 子目录
  *   node test/acceptance.js --out <已提取的输出目录>
  *
  * 退出码: 0 = 全部通过；1 = 有缺失

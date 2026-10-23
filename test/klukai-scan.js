@@ -13,7 +13,7 @@
  *   / 提及≥20且段≤200 / 旁白主语≥8
  *
  * 用法:
- *   node test/klukai-scan.js --data "E:/GF2Exilium/.../Data" --out ./out
+ *   node test/klukai-scan.js --data "<游戏Data目录>" --out ./out
  *   node test/klukai-scan.js --out ./out          # 复用已提取的文本表
  *
  * 退出码: 0 = 正常完成

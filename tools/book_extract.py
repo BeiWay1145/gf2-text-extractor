@@ -13,7 +13,9 @@
 #       文本ID 可直接对应 AvgContentData / Avg3dContentData 的 id
 import sys, io, json, os, time
 
-DEFAULT_DATA = os.environ.get('GF2_DATA', r'E:\GF2Exilium\GF2 Game\GF2_Exilium_Data\LocalCache\Data')
+# 默认数据目录：优先环境变量 GF2_DATA，其次仓库内 _data（若存在）
+DEFAULT_DATA = os.environ.get('GF2_DATA') or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '_data')
 AB_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.join(DEFAULT_DATA, 'AssetBundles_Windows')
 OUT_JSON = sys.argv[2] if len(sys.argv) > 2 else 'utage_books.json'
 

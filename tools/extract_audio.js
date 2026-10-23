@@ -7,10 +7,31 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const GF2_DATA = process.env.GF2_DATA || 'E:\\GF2Exilium\\GF2 Game\\GF2_Exilium_Data\\LocalCache\\Data';
-const GF2_OUT = process.env.GF2_OUT || path.resolve(GF2_DATA, '..', '..', 'gf2_export');
+// 数据目录解析顺序：
+//   1. 环境变量 GF2_DATA
+//   2. 第 3 个命令行参数（数据目录）
+//   3. 当前目录下的 _data
+//   4. 退回到仓库内的 _data
+// 注意：不同项目的 _data 布局不同，可能是 bundles/ 或 AssetBundles_Windows/，这里都试一下。
+function resolveDataDir() {
+  const cands = [];
+  if (process.env.GF2_DATA) cands.push(process.env.GF2_DATA);
+  if (process.argv[4]) cands.push(process.argv[4]);
+  cands.push(path.join(process.cwd(), '_data'));
+  cands.push(path.join(__dirname, '..', '_data'));
+  for (const c of cands) {
+    if (!c) continue;
+    for (const sub of ['bundles', 'AssetBundles_Windows']) {
+      if (fs.existsSync(path.join(c, sub))) return { root: c, sub };
+    }
+  }
+  return { root: cands[cands.length - 1], sub: 'AssetBundles_Windows' };
+}
+const RESOLVED = resolveDataDir();
+const GF2_DATA = RESOLVED.root;
+const GF2_OUT = process.env.GF2_OUT || path.join(GF2_DATA, 'derived');
 const VGMSTREAM = process.env.VGMSTREAM || 'vgmstream-cli';
-const ACB_DIR = path.join(GF2_DATA, 'AssetBundles_Windows', 'Assets', 'ArtsResource', 'Audio', 'CriWare');
+const ACB_DIR = path.join(GF2_DATA, RESOLVED.sub, 'Assets', 'ArtsResource', 'Audio', 'CriWare');
 const WAV_DIR = path.join(GF2_OUT, 'audio_wav');
 
 // 提取单个 ACB 的全部 subsong（按 stream name 命名）
