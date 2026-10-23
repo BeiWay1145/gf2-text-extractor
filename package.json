@@ -8,8 +8,7 @@
   },
   "scripts": {
     "start": "node gf2-text-extractor.js",
-    "build:sea": "node scripts/build-sea.js",
-    "reader": "node gf2-reader.js"
+    "build:sea": "node scripts/build-sea.js"
   },
   "engines": {
     "node": ">=20"
@@ -27,8 +26,6 @@
   "license": "MIT",
   "files": [
     "gf2-text-extractor.js",
-    "gf2-reader.js",
-    "reader_index.html",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
