@@ -30,6 +30,7 @@ const { cmdNpc } = require('./lib/commands/npc');
 const { cmdTimeline } = require('./lib/commands/timeline');
 const { cmdAb } = require('./lib/commands/ab');
 const { cmdUtage } = require('./lib/commands/utage');
+const { cmdBook } = require('./lib/commands/book');
 const { cmdAll } = require('./lib/commands/all');
 const { cmdAuto } = require('./lib/commands/auto');
 
@@ -77,6 +78,7 @@ async function main() {
     case 'timeline': await cmdTimeline(args); break;
     case 'ab': await cmdAb(args); break;
     case 'utage': await cmdUtage(args); break;
+    case 'book': await cmdBook(args); break;
     case 'all': await cmdAll(args); break;
     case 'auto': await cmdAuto(args); break;
     default:
