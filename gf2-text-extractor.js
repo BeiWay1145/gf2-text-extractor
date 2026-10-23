@@ -50,6 +50,7 @@ async function main() {
     else if (a === '--segments') args.segments = argv[++i];
     else if (a === '--from-index') args.fromIndex = argv[++i];
     else if (a === '--tables') args.tables = argv[++i];
+    else if (a === '--readable') args.readable = argv[++i];
     else if (a === '-h' || a === '--help') { printHelp(); return; }
     else positional.push(a);
   }
