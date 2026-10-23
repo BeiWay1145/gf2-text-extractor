@@ -31,6 +31,7 @@ const { cmdTimeline } = require('./lib/commands/timeline');
 const { cmdAb } = require('./lib/commands/ab');
 const { cmdUtage } = require('./lib/commands/utage');
 const { cmdBook } = require('./lib/commands/book');
+const { cmdExport } = require('./lib/commands/export');
 const { cmdAll } = require('./lib/commands/all');
 const { cmdAuto } = require('./lib/commands/auto');
 
@@ -46,10 +47,15 @@ async function main() {
     else if (a === '--name') args.name = argv[++i];
     else if (a === '--port') args.port = parseInt(argv[++i], 10) || 0;
     else if (a === '--force') args.force = true;
+    else if (a === '--segments') args.segments = argv[++i];
+    else if (a === '--from-index') args.fromIndex = argv[++i];
+    else if (a === '--tables') args.tables = argv[++i];
     else if (a === '-h' || a === '--help') { printHelp(); return; }
     else positional.push(a);
   }
   const cmd = positional[0] || 'auto';
+  // export 的第一个位置参数是子类型（books / plots）
+  if (cmd === 'export' && positional[1]) args.name = positional[1];
   if (cmd === 'help') { printHelp(); return; }
 
   // auto 模式：无需 data 校验（内部处理），其余命令需要
@@ -62,8 +68,15 @@ async function main() {
       }
       console.log('自动探测 Data 目录: ' + args.data);
     }
-    if (!fs.existsSync(path.join(args.data, 'Table'))) {
-      console.log('错误: --data 目录下没有 Table/ 子目录: ' + args.data);
+    // 支持两种布局：标准游戏目录（有 Table/ 子目录）与扁平导出目录
+    // （如 _data/raw-bytes/ 直接放着 *.bytes 文件）
+    const hasTableDir = fs.existsSync(path.join(args.data, 'Table'));
+    const hasFlat = fs.existsSync(args.data) &&
+      fs.readdirSync(args.data).some(f => f.endsWith('.bytes'));
+    const hasBundles = fs.existsSync(path.join(args.data, 'bundles')) ||
+      fs.existsSync(path.join(args.data, 'AssetBundles_Windows'));
+    if (!hasTableDir && !hasFlat && !hasBundles) {
+      console.log('错误: --data 目录下没有可识别的数据（Table/ 或 *.bytes 或 bundles/）: ' + args.data);
       process.exit(1);
     }
     args.out = args.out || path.resolve(args.data, '..', '..', 'gf2_export');
@@ -79,6 +92,7 @@ async function main() {
     case 'ab': await cmdAb(args); break;
     case 'utage': await cmdUtage(args); break;
     case 'book': await cmdBook(args); break;
+    case 'export': await cmdExport(args); break;
     case 'all': await cmdAll(args); break;
     case 'auto': await cmdAuto(args); break;
     default:
