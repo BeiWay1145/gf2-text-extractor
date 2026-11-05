@@ -2,6 +2,33 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
+## [0.8.0] - 2026-11-05
+
+### Added
+- **`scan` 命令** —— 通用角色剧情扫描器（替代只认可露凯的 `test/klukai-scan.js`）。
+  给定任意角色名或 gunId，扫出该角色在全部剧情段中的出场，判定主演 / 客串 / 待复核，
+  并给出判定依据与证据行。实测可露凯 3,560 段 / 196,180 行 / 341 命中（79 主演 / 262 客串 / 83 待复核），全量扫描约 2.8 秒。
+- **`web` 命令** —— 本地浏览与检索界面（角色卡片 / 剧情阅读 / 全文检索）。
+- **`doctor` 命令** —— 环境自检：数据目录、核心表是否齐全、输出目录可写、Python+UnityPy、
+  已有产物。失败项直接打印可复制的修复命令。`--json` 输出结构化结果。
+- **`describe` 命令** —— 把命令注册表 dump 成 JSON，供 Agent / 脚本自发现命令、参数与产物文件名。
+- **`lib/commands-map.js`** —— 命令注册表成为唯一来源，帮助文本与 `describe` 都由它渲染。
+  之前命令清单在帮助文本和 `switch` 里各写一遍，改一处忘一处。
+- **`lib/python.js`** —— Python 解释器探测。按 `--python` → `$GF2_PYTHON` → `py -3` → `python3` → `python`
+  → 常见安装位置 的顺序找**真正装了 UnityPy** 的那个。
+
+### Fixed
+- **`book` / `utage` 在本机永远报「需要 Python + UnityPy」** —— 根因是 `execFileSync('python', ...)`
+  走 PATH，命中的是没装 UnityPy 的 MSYS2 Python 3.12，而 UnityPy 装在 Python 3.10 里。
+  现在自动探测，并给三种修复方式。
+- **`doctor` 之外的多处路径不再散落** —— 统一走 `lib/tables.js`。
+
+### Changed
+- `printHelp()` 改为从注册表渲染，命令按功能分组，CJK 宽度对齐。
+- 新增 `--python` / `--alias` / `--gunId` / `--md` / `--stay` / `--json` 参数解析。
+
+---
+
 ## [0.7.0] - 2026-11-05
 
 维护版：修掉一批「文档说支持、实际不工作」的缺陷，让 CLI 能被脚本可靠调用。

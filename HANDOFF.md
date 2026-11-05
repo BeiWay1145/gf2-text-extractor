@@ -2,7 +2,7 @@
 
 > 上一版是 2026-10-23 写的，里面列的阅读器、播放器、`gf2-reader.js`、`reader_index.html`、`player.html`、`gf2-text-extractor.tpl.js`、`tools/gen_player_data.js` 全部已在重构提交 `6afafbf` 中删除，那份文件清单已经失效。
 >
-> **本版按 0.7.0 的实际代码重写。** 全部条目都在本机游戏数据上跑过，不是照抄旧文档。
+> **本版按 0.8.0 的实际代码重写。** 全部条目都在本机游戏数据上跑过，不是照抄旧文档。
 
 ---
 
@@ -12,7 +12,7 @@
 
 - 仓库：https://github.com/BeiWay1145/gf2-text-extractor
 - 本地路径：`D:/Code/Reasonix_Projects/gf2-text-extractor`
-- 当前版本：**0.7.0**（未发布）
+- 当前版本：**0.8.0**（未发布）
 - 技术栈：纯 Node.js ≥ 20，零运行时依赖；可选 Python + UnityPy（仅 `book` / `utage` 两个命令需要）
 
 **核心价值：从游戏本地数据里抠出 wiki 上没有的文本。**
@@ -39,21 +39,24 @@
 
 | 文件 | 行数 | 作用 |
 |---|---|---|
-| `gf2-text-extractor.js` | 111 | **CLI 主程序**：手写 argv 解析 + 命令分发 |
-| `package.json` | — | 0.7.0，`files` 已补 `lib/` `tools/` `scripts/` |
+| `gf2-text-extractor.js` | 160 | **CLI 主程序**：手写 argv 解析 + 命令分发（14 个命令） |
+| `package.json` | — | 0.8.0，`files` 已补 `lib/` `tools/` `scripts/` `AGENTS.md` `ACCEPTANCE.md` |
 | `README.md` | — | 用法与命令表 |
+| `AGENTS.md` | — | **写给 AI Agent 的操作须知**（硬约束 / 表结构 / 陷阱 / 怎么验） |
 | `CHANGELOG.md` | — | 版本历史，0.7.0 条目已补 |
 | `ACCEPTANCE.md` | — | 十条验收清单（按实测重写，见该文件） |
 | `HANDOFF.md` | — | 本文 |
 
-### `lib/`（公共模块，11 个）
+### `lib/`（公共模块，13 个）
 
 | 文件 | 行数 | 作用 |
 |---|---|---|
 | `protobuf.js` | 131 | `readVarint` / `parseMessage` / `decodeTable` / `parseLangPackage` |
 | `fields.js` | 21 | `getTextMap` / `resolveField` / `numOf` / `fieldOf` |
 | `tables.js` | 70 | **统一表目录解析层**。`tableDirCandidates` / `resolveTableFile` / `requireTableFile` / `isFlatLayout` / `loadTextMap` |
-| `cli.js` | 76 | `printHelp` / `fail`（含 exitCode=1） / `warn` / `pauseIfWindows` |
+| `cli.js` | 76 | `printHelp`（从 commands-map 渲染） / `fail`（含 exitCode=1） / `warn` / `pauseIfWindows` |
+| `commands-map.js` | 220 | **命令注册表，唯一来源**。`COMMANDS` / `GLOBAL_OPTIONS` / `manifest()` |
+| `python.js` | 180 | Python 解释器探测：`findUnityPyPython` / `unityPyHelpMessage` |
 | `find-data.js` | 20 | 向上 6 层找 `GF2_Exilium_Data/LocalCache/Data` |
 | `manifest.js` | 47 | 解包缓存 `.gf2_manifest.json` |
 | `assetbundle.js` | 16 | AssetBundle 解密，只 XOR 前 `0x1000*8 = 32768` 字节 |
@@ -61,7 +64,7 @@
 | `plot-line-classify.js` | 131 | 行分类：旁白 / 系统 / 对话；说话人启发式**已停用**（准确率 49.2%） |
 | `util.js` | 19 | `ensureDir` 等小工具 |
 
-### `lib/commands/`（11 个命令）
+### `lib/commands/`（12 个命令模块，14 个命令）
 
 | 文件 | 行数 | 命令 |
 |---|---|---|
@@ -70,25 +73,39 @@
 | `roles.js` | 85 | `roles` |
 | `npc.js` | 49 | `npc` |
 | `timeline.js` | 103 | `timeline` |
+| `scan.js` | 633 | `scan`（通用角色剧情扫描） |
 | `table.js` | 24 | `table` |
 | `ab.js` | 38 | `ab` |
 | `utage.js` | 147 | `utage`（需 UnityPy） |
 | `book.js` | 246 | `book`（需 UnityPy） |
 | `export.js` | 321 | `export books \| plots` |
+| `doctor.js` | 210 | `doctor`（环境自检） |
 | `all.js` | 21 | `all`（串联 story + roles + npc + timeline） |
+
+`describe` 不是独立模块，由 `lib/commands-map.js` 直接渲染。
+
+### `lib/web/`（浏览界面，4 个文件，2,277 行）
+
+| 文件 | 行数 | 作用 |
+|---|---|---|
+| `app.html` | 975 | 单文件前端：内联 CSS + 内联 script，hash 路由五页 |
+| `data.js` | 784 | 数据层：产物目录 + 游戏 Table 聚合（19.3 万行剧情 / 3,311 段 / 51.8 万条文本） |
+| `server.js` | 464 | 零依赖 http 服务，九个 API + `/api/file` 白名单读 |
+| `daemon.js` | 54 | 后台守护：父进程 spawn 后立刻返回，它打 `GF2_WEB_READY <json>` 回执 |
 
 ### 其他
 
 | 文件 | 行数 | 作用 |
 |---|---|---|
 | `test/acceptance.js` | 131 | 验收脚本，`npm test` 即跑它 |
-| `test/klukai-scan.js` | 356 | 可露凯剧情扫描器，产物在 `reports/` |
+| `test/character-scan.js` | 247 | 通用角色扫描器验收：13 项单测 + 5 组端到端（需 `--data`） |
+| `test/klukai-scan.js` | 43 | 旧入口薄壳，转发给 `scan.run`，默认角色名「可露凯」 |
 | `scripts/build-sea.js` | 41 | SEA 打包（`npm run build:sea`） |
 | `tools/book_extract.py` | 110 | .book 提取参考实现 |
 | `tools/utage_extract.py` | 88 | Utage 提取参考实现 |
 | `tools/extract_audio.js` | 73 | 音频提取 |
 | `tools/extract_avatars.py` | 77 | 立绘提取 |
-| `reports/` | — | `test/klukai-scan.js` 的历史产物，无代码引用（272 KB） |
+| `reports/` | — | 扫描历史产物，无代码引用（272 KB），可当基线数据看 |
 
 > `tools/*` 目前**没有任何 JS 代码 require 它们**。`book` 与 `utage` 用的是各自文件里内嵌的 Python 字符串。`tools/` 保留是给手工调用与参考用。
 
@@ -105,6 +122,15 @@
 | 3 | 播放器与阅读器耦合 | ✅ 前端整体删除（提交 `6afafbf`） |
 | 4 | Python 工具无依赖检查 | ✅ 已加：缺 UnityPy 时给中文提示并 exit 1，不再喷 traceback |
 | 5 | 无测试 | ✅ `test/acceptance.js`，`npm test` |
+
+### 0.8.0 新增（为 Agent 与通用化）
+
+1. **`scan` 通用角色扫描器**：不再写死「可露凯」。任意角色名或 gunId 都能扫，判定主演 / 客串 / 待复核并给依据。实测可露凯 341 命中，全量扫描 2.8 秒。
+2. **`web` 本地浏览界面**：九个 API + 单页前端，角色卡 / 剧情阅读 / 51.8 万条全文检索 / 统计。
+3. **`doctor` 环境自检** `doctor` + **`describe` 命令清单 JSON**：Agent 不用 parse 帮助文本。
+4. **`lib/python.js`**：修掉「装了 UnityPy 却报没装」（PATH 上的 python 未必是装了 UnityPy 的那个）。`book` / `utage` 因此首次在本机实测通过（21 本 1,527 行）。
+5. **`lib/commands-map.js`**：命令清单成为唯一来源，帮助文本与 `describe` 都从它渲染。
+6. **`AGENTS.md`**：给 Agent 的操作须知。
 
 ### 0.7.0 新修的七条
 
@@ -180,6 +206,9 @@ node gf2-text-extractor.js roles --data "<Data>"     # 期望 68 名
 node gf2-text-extractor.js npc --data "<Data>"       # 期望 102 个
 node gf2-text-extractor.js timeline --data "<Data>"  # 期望 167 名（自机 62 + NPC 105）
 npm test -- --data "<Data>"                          # 期望验收 A 9/9、B 4/4，exit 0
+node test/character-scan.js                          # 扫描器纯函数单测 13 项（无需游戏数据）
+node test/character-scan.js --data "<Data>"          # 加 5 组端到端，共 30 项
+node gf2-text-extractor.js doctor --data "<Data>"    # 8 项环境自检，exit 0
 ```
 
 ### 0.7.0 实测回归口径
@@ -198,11 +227,10 @@ npm test -- --data "<Data>"                          # 期望验收 A 9/9、B 4/
 ## 八、Git 状态
 
 - 分支：`master`
-- HEAD：`75a16aa`（本地）
 - `origin/master`：`d2f43fa`（v0.6.5）
-- **本地领先上游 13 个提交，从未推送**
+- **本地领先上游 14 个提交**（13 个历史提交 + 0.7.0 维护提交）
 - 维护前回退点：tag `before-maintenance-20261105`、分支 `backup/20261105-before-maintenance`
 
-13 个未推送提交覆盖：模块拆分、删前端、解包表 schema、段号映射、可露凯扫描器、剧本书、剧情行分类器、export 命令、去 E 盘硬依赖。
+未推送提交覆盖：模块拆分、删前端、解包表 schema、段号映射、可露凯扫描器、剧本书、剧情行分类器、export 命令、去 E 盘硬依赖、0.7.0 五处缺陷修复、0.8.0 通用扫描器与浏览界面。
 
-推送、打 tag、发 npm 都需要仓库所有者明确授权。
+> 0.8.0 的推送、tag、npm publish 由仓库所有者授权后执行（见 CHANGELOG 版本对照表）。

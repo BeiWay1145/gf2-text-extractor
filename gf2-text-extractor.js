@@ -36,9 +36,21 @@ const { cmdExport } = require('./lib/commands/export');
 const { cmdAll } = require('./lib/commands/all');
 const { cmdAuto } = require('./lib/commands/auto');
 
+// 可选命令：文件可能还没到位（开发中/精简安装），缺了就跳过注册，
+// 而不是让整个 CLI require 崩掉。
+function optional(path, name) {
+  try { return require(path)[name]; } catch (e) {
+    if (e && e.code === 'MODULE_NOT_FOUND') return null;
+    throw e;
+  }
+}
+const cmdScan = optional('./lib/commands/scan', 'cmdScan');
+const cmdWeb = optional('./lib/web/server', 'runWeb');
+const cmdDoctor = optional('./lib/commands/doctor', 'cmdDoctor');
+
 async function main() {
   const argv = process.argv.slice(2);
-  const args = { data: null, out: null, lang: 'Cn', name: null, port: 0, force: false };
+  const args = { data: null, out: null, lang: 'Cn', name: null, port: 5231, force: false };
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -52,6 +64,12 @@ async function main() {
     else if (a === '--from-index') args.fromIndex = argv[++i];
     else if (a === '--tables') args.tables = argv[++i];
     else if (a === '--readable') args.readable = argv[++i];
+    else if (a === '--python') args.python = argv[++i];
+    else if (a === '--alias') args.alias = argv[++i];
+    else if (a === '--gunId') args.gunId = argv[++i];
+    else if (a === '--md') args.md = true;
+    else if (a === '--stay') args.stay = true;
+    else if (a === '--json') args.json = true;
     else if (a === '-h' || a === '--help') { printHelp(); return; }
     else positional.push(a);
   }
@@ -60,8 +78,19 @@ async function main() {
   if (cmd === 'export' && positional[1]) args.name = positional[1];
   if (cmd === 'help') { printHelp(); return; }
 
-  // auto 模式：无需 data 校验（内部处理），其余命令需要
-  if (cmd !== 'auto') {
+  // web 不需要游戏数据，只要已有提取产物（--out），单独校验
+  if (cmd === 'web') {
+    if (!args.out) {
+      console.log('错误: web 需要 --out 指向已有的提取产物目录（先跑 story/roles/npc/timeline 或 all）');
+      process.exit(1);
+    }
+    if (!fs.existsSync(args.out)) {
+      console.log('错误: --out 目录不存在: ' + args.out);
+      process.exit(1);
+    }
+  }
+  // auto 模式：无需 data 校验（内部处理）；describe 只是打印清单；web 只要产物
+  if (cmd !== 'auto' && cmd !== 'describe' && cmd !== 'web' && cmd !== 'doctor') {
     if (!args.data) {
       args.data = findDataDir(process.cwd());
       if (!args.data) {
@@ -101,6 +130,24 @@ async function main() {
     case 'export': ok = await cmdExport(args); break;
     case 'all': ok = await cmdAll(args); break;
     case 'auto': ok = await cmdAuto(args); break;
+    case 'describe': {
+      const { manifest } = require('./lib/commands-map');
+      process.stdout.write(JSON.stringify(manifest(), null, 2) + '\n');
+      ok = true;
+      break;
+    }
+    case 'scan':
+      if (!cmdScan) { console.log('错误: scan 命令未安装（缺 lib/commands/scan.js）'); process.exit(1); }
+      ok = await cmdScan(args);
+      break;
+    case 'web':
+      if (!cmdWeb) { console.log('错误: web 命令未安装（缺 lib/web/server.js）'); process.exit(1); }
+      ok = await cmdWeb(args);
+      break;
+    case 'doctor':
+      if (!cmdDoctor) { console.log('错误: doctor 命令未安装（缺 lib/commands/doctor.js）'); process.exit(1); }
+      ok = await cmdDoctor(args);
+      break;
     default:
       console.log('未知命令: ' + cmd);
       printHelp();

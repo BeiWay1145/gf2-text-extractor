@@ -17,6 +17,10 @@
 | `roles` | 68 名自机角色档案（名字/类型/简介/台词/好感语音/日志） |
 | `npc` | 102 个 NPC 对话档案（DialoguePage 带说话人标注） |
 | `timeline` | 角色剧情时间线（167 名角色：62 自机 + 105 NPC，仅本人台词） |
+| `scan` | **任意角色的剧情扫描**：给定名字，扫出全部出场段并判定主演/客串 |
+| `web` | **本地浏览与检索界面**：角色卡片 / 剧情阅读 / 51.8 万条全文检索 |
+| `doctor` | **环境自检**：数据目录、表是否齐、输出可写、Python 环境，失败项给修复命令 |
+| `describe` | 把命令清单 dump 成 JSON（给 Agent / 脚本自发现用） |
 | `export books` | Utage 剧本书（逐句说话人 + 立绘 ID + 台词，需 Python+UnityPy） |
 | `export plots` | 任意剧情段全文（`--segments` 指定段号，可同时出人类可读 txt） |
 | `utage` | 提取 3D 演出剧本（需 Python+UnityPy） |
@@ -46,10 +50,32 @@ node gf2-text-extractor.js story --data "游戏Data目录"
 node gf2-text-extractor.js export plots --data "游戏Data目录" --out ./out \
   --segments 501001 --readable ./out/readable
 
+# 扫某个角色的全部出场（任意角色，不是只有可露凯）
+node gf2-text-extractor.js scan --name 可露凯 --data "游戏Data目录" --out ./out --md
+
+# 起本地浏览界面，浏览器打开 http://127.0.0.1:5231
+node gf2-text-extractor.js web --out ./out --stay
+
+# 环境有问题？先跑自检，它会直接告诉你缺什么、怎么修
+node gf2-text-extractor.js doctor
+
 # 提取 3D 演出剧本 / 剧本书（需 Python + UnityPy）
-pip install --index-url http://pypi.tuna.tsinghua.edu.cn/simple UnityPy
+pip install --index-url https://pypi.tuna.tsinghua.edu.cn/simple UnityPy
 node gf2-text-extractor.js utage --data "游戏Data目录"
 node gf2-text-extractor.js export books --data "游戏Data目录" --out ./out
+```
+
+### 没有 Python，或 Python 里没装 UnityPy？
+
+`book` / `utage` / `export books` 这三个命令需要 Python + UnityPy，其余命令零依赖。
+旧版本直接调 PATH 上的 `python`，本机经常出现「明明装了却报没装」——
+因为 PATH 里排第一的 Python 未必是装了 UnityPy 的那个。
+
+现在会按顺序自动探测：`--python <路径>` → `$GF2_PYTHON` → `py -3` → `python3` → `python` → 常见安装位置。
+找不到时会打印**试过哪些候选**和三种修复方式。也可以直接指定：
+
+```bash
+node gf2-text-extractor.js book --python "C:\Users\你\AppData\Local\Programs\Python\Python310\python.exe"
 ```
 
 ### `--data` 是什么？
@@ -82,6 +108,81 @@ my-data/
 ```
 
 `--data my-data` 即可。所有命令都同时支持这两种布局。
+
+---
+
+## 🖥 本地浏览界面
+
+`web` 命令起一个只用 Node 标准库的本地服务（零依赖），浏览器里看提取出来的全部语料。
+
+```bash
+node gf2-text-extractor.js web --out "<产物目录>"        # 打一行 URL 就退出，服务留在后台
+node gf2-text-extractor.js web --out "<产物目录>" --stay  # 前台运行，Ctrl+C 停
+node gf2-text-extractor.js web --out "<产物目录>" --port 5232
+```
+
+打开 `http://127.0.0.1:5231/` 之后有五个页面：
+
+| 页面 | 内容 |
+|---|---|
+| **角色** | 68 名自机 + 102 个 NPC 的卡片墙，按职业类型分栏，可按名字/代号过滤。点进去是角色页：台词行数、剧情段、对话页、语音日志四项指标，好感剧情逐段列出，另有全部出场段。 |
+| **剧情** | 3,311 段剧情按系列（主线 M / 活动 A / 好感 T / 演练 E / 皮肤 P·F）分页浏览，可按关键词过滤。 |
+| **阅读器** | 单段全文，台词与旁白分开样式，男/女指挥官版一键切换，上一段/下一段直接翻。带 `?at=<行id>` 定位并高亮某一句。 |
+| **检索** | 51.8 万条文本全文检索，多关键词 AND，服务端分页（浏览器只拿当页片段）。命中处高亮，点进去直接跳到阅读器的对应行。 |
+| **统计** | 语料规模、系列分布、职业类型分布。 |
+
+键盘：`/` 聚焦搜索 · `Esc` 清空或取消 · `j` / `k` 上下选择 · `Enter` 打开 · `g` 剧情目录 · `s` 检索。
+
+> 💡 前端是单文件 `lib/web/app.html`（内联 CSS + 一个 script）。服务启动时读进内存缓存，**改完 HTML 要重启 node 进程才生效**。所有接口只读，`POST`/`PUT`/`DELETE` 一律 405；`/api/file` 只放行产物目录里的已知文件，目录穿越返回 403。
+
+---
+
+## 🤖 给 Agent 用（自发现，不读帮助文本）
+
+这个项目会被 AI Agent 直接驱动。为了让 Agent 不用去 parse 帮助文本、不用猜产物路径，
+提供了两个入口：
+
+```bash
+# 1) 机器可读的命令清单：每个命令的参数、产物文件名、是否需要 Python、退出码含义
+node gf2-text-extractor.js describe
+
+# 2) 环境自检：一条命令查完「为什么跑不起来」，失败项直接给可复制的修复命令
+node gf2-text-extractor.js doctor          # 人类可读
+node gf2-text-extractor.js doctor --json   # 结构化，便于程序解析
+```
+
+`describe` 的输出结构：
+
+```jsonc
+{
+  "name": "gf2-text-extractor",
+  "version": "0.8.0",
+  "entry": "node gf2-text-extractor.js <命令> [选项]",
+  "globalOptions": [{ "flag": "--data <目录>", "key": "data", "desc": "..." }],
+  "commands": [
+    {
+      "name": "scan",
+      "summary": "通用角色剧情扫描…",
+      "options": ["--name <角色名>", "--gunId <数字>", "--alias <词1,词2>", "--md"],
+      "outputs": ["<角色名>_plot_index.json", "<角色名>_plot_index.md（加 --md 时）"],
+      "needsPython": false,
+      "agentHint": "想了解某个角色在游戏里所有出场时优先用这个…"
+    }
+  ],
+  "exitCodes": { "0": "成功", "1": "失败（stderr 有「错误: ...」）" },
+  "environment": { "GF2_PYTHON": "指定装了 UnityPy 的 Python 路径" }
+}
+```
+
+> 📘 仓库里还有一份 [AGENTS.md](AGENTS.md)，是专门写给 AI Agent 的操作须知（硬约束、表结构、
+> 会让你误判的陷阱、改完怎么验）。用 Agent 驱动这个项目时先让它读那一页，比读 README 省事。
+
+设计约定（改了命令要一并守住的）：
+
+- **命令清单一处维护**：`lib/commands-map.js` 是唯一来源，帮助文本和 `describe` 都从它渲染。加命令只改这一个文件，不会出现「文档里有、代码里没有」。
+- **每个命令都要声明 `outputs`**：Agent 跑完知道该读哪个文件，不用 `ls` 猜。
+- **失败必须有非零退出码 + `错误: ` 前缀**：Agent 靠这两点判断成败，不许静默成功。
+- **报错要给下一步**：缺表、缺 Python、目录不可写，都直接打印可复制的修复命令。
 
 ---
 
@@ -161,7 +262,8 @@ readable/501001...  人类可读 txt（仅 --readable 时）
 
 - [ ] 增量解包：仅重新解析变化的表（当前为全量缓存比对）
 - [ ] 多语言支持完善（Jajp/Enus 等一键切换）
-- [ ] 建立角色名 → gunId 的独立查找命令（目前散落在 roles/npc/timeline 各自的读表逻辑里）
+- [ ] 逐句说话人：接上 `book` 产物，让阅读器直接显示每句是谁说的
+- [x] ~~建立角色名 → gunId 的独立查找命令~~（已由 `scan` 命令内置，见 `lib/commands/scan.js` 的 `resolveCharacter`）
 
 ---
 

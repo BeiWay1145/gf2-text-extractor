@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>GF2 语料浏览器</title>
+<style>
+/* ============================================================
+   基调：深夜指挥室。墨蓝底、黄铜高光、冷青辅助色。
+   全部手写，无框架、无 CDN、无外链字体，断网也能看。
+   ============================================================ */
+:root{
+  --bg:#080b10; --bg-1:#0e131b; --bg-2:#141b26; --bg-3:#1a2331;
+  --line:#243044; --line-soft:#1a2230;
+  --fg:#e8eef8; --fg-2:#a7b5c9; --fg-3:#6d7d95;
+  --brass:#e0a961; --brass-dim:#a97f47; --teal:#6fd3c7; --red:#e07b74;
+  --r:14px;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --serif:"Songti SC","Noto Serif CJK SC","Source Han Serif SC",Georgia,serif;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Mono",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:
+    radial-gradient(1100px 600px at 78% -12%, rgba(224,169,97,.07), transparent 62%),
+    radial-gradient(900px 520px at 6% 4%, rgba(111,211,199,.055), transparent 60%),
+    var(--bg);
+  color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.65;
+  min-height:100vh;-webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+::selection{background:rgba(224,169,97,.28)}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px;border-radius:6px}
+
+/* ---------- 顶栏 ---------- */
+.topbar{
+  position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:18px;
+  padding:10px 22px;background:rgba(8,11,16,.82);
+  backdrop-filter:blur(14px) saturate(1.3);border-bottom:1px solid var(--line-soft);
+}
+.brand{display:flex;align-items:center;gap:9px;flex:none}
+.mark{
+  font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.14em;
+  color:#12181f;background:linear-gradient(180deg,#f0c184,#d19a54);padding:3px 7px;border-radius:5px;
+}
+.brand-text{font-size:14px;letter-spacing:.18em;color:var(--fg-2);font-weight:600}
+.nav{display:flex;gap:2px;flex:none}
+.nav a{padding:6px 12px;border-radius:8px;color:var(--fg-3);font-size:13.5px;letter-spacing:.05em;transition:color .16s,background .16s}
+.nav a:hover{color:var(--fg);background:var(--bg-2)}
+.nav a.on{color:var(--brass);background:rgba(224,169,97,.1)}
+.searchbox{position:relative;margin-left:auto;flex:1;max-width:420px;min-width:150px}
+.searchbox input{
+  width:100%;padding:8px 46px 8px 34px;background:var(--bg-1);border:1px solid var(--line);
+  border-radius:10px;color:var(--fg);font-size:13.5px;font-family:var(--sans);
+  transition:border-color .16s,background .16s;
+}
+.searchbox input::placeholder{color:var(--fg-3)}
+.searchbox input:focus{outline:none;border-color:var(--brass-dim);background:var(--bg-2)}
+.searchbox .ico{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--fg-3);font-size:13px;pointer-events:none}
+.searchbox kbd{
+  position:absolute;right:9px;top:50%;transform:translateY(-50%);font-family:var(--mono);
+  font-size:11px;color:var(--fg-3);border:1px solid var(--line);border-radius:4px;
+  padding:0 5px;line-height:16px;background:var(--bg-2);pointer-events:none;
+}
+
+/* ---------- 版心 ---------- */
+main{max-width:1180px;margin:0 auto;padding:26px 22px 90px}
+.loading,.empty{padding:70px 0;text-align:center;color:var(--fg-3);font-size:14px;letter-spacing:.1em}
+.spinner{
+  display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;
+  border:2px solid var(--line);border-top-color:var(--brass);border-radius:50%;
+  animation:spin .8s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.err{
+  border:1px solid rgba(224,123,116,.4);background:rgba(224,123,116,.08);
+  border-radius:var(--r);padding:16px 18px;color:#f0b3ae;font-size:13.5px;line-height:1.8;
+}
+.err b{color:var(--red)}
+
+/* ---------- 页头 ---------- */
+.page-head{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.page-title{font-size:23px;font-weight:650;letter-spacing:.02em;margin:0}
+.page-sub{color:var(--fg-3);font-size:13px;margin:3px 0 0;letter-spacing:.04em;line-height:1.8}
+
+/* ---------- 筛选条 ---------- */
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+.chip{
+  padding:5px 12px;border-radius:99px;border:1px solid var(--line);background:var(--bg-1);
+  color:var(--fg-2);font-size:12.5px;cursor:pointer;transition:all .15s;white-space:nowrap;
+  display:inline-block;
+}
+.chip:hover{border-color:var(--brass-dim);color:var(--fg)}
+.chip.on{background:rgba(224,169,97,.13);border-color:var(--brass-dim);color:var(--brass)}
+.chip .n{color:var(--fg-3);margin-left:5px;font-size:11px;font-family:var(--mono)}
+.chip.on .n{color:var(--brass-dim)}
+.grow{flex:1}
+.mini-input{
+  padding:6px 11px;background:var(--bg-1);border:1px solid var(--line);border-radius:9px;
+  color:var(--fg);font-size:13px;min-width:180px;font-family:var(--sans);
+}
+.mini-input:focus{outline:none;border-color:var(--brass-dim)}
+
+/* ---------- 卡片 ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(224px,1fr));gap:13px}
+.card{
+  display:flex;flex-direction:column;gap:8px;padding:15px 16px 13px;border-radius:var(--r);
+  background:linear-gradient(165deg,var(--bg-2),var(--bg-1) 78%);
+  border:1px solid var(--line-soft);position:relative;overflow:hidden;
+  transition:transform .16s,border-color .16s,box-shadow .16s;
+}
+.card:before{
+  content:"";position:absolute;inset:0 0 auto 0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(224,169,97,.5),transparent);
+  opacity:0;transition:opacity .2s;
+}
+.card:hover{transform:translateY(-2px);border-color:var(--line);box-shadow:0 10px 24px -14px #000}
+.card:hover:before{opacity:1}
+.card.is-active{border-color:var(--brass-dim)!important;box-shadow:0 0 0 1px rgba(224,169,97,.35)}
+.card-top{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.card-name{font-size:16.5px;font-weight:640;letter-spacing:.03em}
+.tag{font-size:11px;color:var(--brass);border:1px solid rgba(224,169,97,.28);background:rgba(224,169,97,.08);border-radius:5px;padding:1px 6px;flex:none}
+.tag.mute{color:var(--fg-3);border-color:var(--line);background:transparent}
+.card-code{font-family:var(--mono);font-size:11px;color:var(--fg-3);letter-spacing:.06em}
+.card-intro{
+  margin:2px 0 0;font-size:12.5px;color:var(--fg-2);line-height:1.62;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+}
+.card-foot{margin-top:auto;padding-top:9px;border-top:1px dashed var(--line-soft);display:flex;gap:10px;font-size:11px;color:var(--fg-3);font-family:var(--mono)}
+.card-foot b{color:var(--fg-2);font-weight:600}
+
+/* ---------- 列表 ---------- */
+.rows{display:flex;flex-direction:column;gap:1px;background:var(--line-soft);border-radius:var(--r);overflow:hidden;border:1px solid var(--line-soft)}
+.row{display:flex;align-items:center;gap:12px;padding:11px 15px;background:var(--bg-1);transition:background .13s}
+.row:hover{background:var(--bg-2)}
+.row.is-active{background:var(--bg-3);box-shadow:inset 2px 0 0 var(--brass)}
+.row .rname{font-weight:600;font-size:14px}
+.row .rmeta{color:var(--fg-3);font-size:12px;font-family:var(--mono);margin-left:auto;flex:none}
+.row .rtitle{color:var(--fg-2);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .rseg{font-family:var(--mono);font-size:11.5px;color:var(--fg-3);flex:none;width:66px}
+
+/* ---------- 角色页 ---------- */
+.hero{
+  display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start;padding:22px;border-radius:18px;
+  margin-bottom:24px;border:1px solid var(--line);
+  background:linear-gradient(140deg,rgba(224,169,97,.09),var(--bg-1) 42%,var(--bg-2));
+}
+.hero-main{flex:1;min-width:260px}
+.hero-name{font-size:30px;font-weight:680;letter-spacing:.05em;margin:0 0 8px}
+.hero-meta{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.hero-intro{margin:0;color:var(--fg-2);font-size:14px;line-height:1.85;max-width:62ch}
+.hero-quote{margin:14px 0 0;padding-left:13px;border-left:2px solid var(--brass-dim);color:var(--fg-2);font-family:var(--serif);font-size:14.5px;line-height:1.8}
+.hero-side{display:grid;grid-template-columns:repeat(2,minmax(80px,1fr));gap:10px;min-width:190px}
+.stat{background:rgba(8,11,16,.5);border:1px solid var(--line-soft);border-radius:11px;padding:9px 12px}
+.stat .k{font-size:11px;color:var(--fg-3);letter-spacing:.1em}
+.stat .v{font-size:19px;font-weight:640;font-family:var(--mono);color:var(--brass)}
+
+.section{margin:30px 0 0}
+.section-head{display:flex;align-items:center;gap:12px;margin-bottom:13px}
+.section-title{font-size:15px;font-weight:650;letter-spacing:.09em;margin:0;color:var(--fg)}
+.section-title:before{content:"";display:inline-block;width:3px;height:13px;background:var(--brass);margin-right:9px;vertical-align:-1px;border-radius:2px}
+.section-note{color:var(--fg-3);font-size:12px;margin-left:auto;font-family:var(--mono)}
+
+.lines-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));gap:11px}
+.vcard{background:var(--bg-1);border:1px solid var(--line-soft);border-radius:11px;padding:11px 13px;transition:border-color .15s}
+.vcard:hover{border-color:var(--line)}
+.vcard .vt{font-size:11.5px;color:var(--brass);letter-spacing:.06em;margin-bottom:5px;font-family:var(--mono)}
+.vcard .vc{font-size:13.5px;color:var(--fg);line-height:1.75;white-space:pre-wrap;word-break:break-word}
+.vcard .vc.dim{color:var(--fg-3)}
+
+/* ---------- 阅读器 ---------- */
+.reader{max-width:800px;margin:0 auto}
+.reader-head{margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--line-soft)}
+.reader-title{font-size:25px;font-weight:670;letter-spacing:.04em;margin:0 0 8px;line-height:1.35}
+.reader-meta{display:flex;gap:9px;flex-wrap:wrap;align-items:center;color:var(--fg-3);font-size:12px;font-family:var(--mono)}
+.reader-body{background:linear-gradient(180deg,var(--bg-1),var(--bg) 60%);border:1px solid var(--line-soft);border-radius:16px;padding:30px 34px 34px}
+.part{margin:0 0 26px}
+.part:last-child{margin-bottom:0}
+.part-head{display:flex;align-items:center;gap:10px;margin:0 0 14px;color:var(--fg-3);font-size:11.5px;font-family:var(--mono);letter-spacing:.12em}
+.part-head:after{content:"";flex:1;height:1px;background:var(--line-soft)}
+.ln{margin:0 0 13px;font-size:16.5px;line-height:1.95;letter-spacing:.01em}
+.ln:last-child{margin-bottom:0}
+.ln-narration{color:var(--fg-2);font-family:var(--serif);font-size:15.5px;line-height:1.9}
+.ln-system{color:var(--teal);opacity:.8;font-size:13.5px;font-family:var(--mono);letter-spacing:.03em}
+.ln-dialog{color:var(--fg)}
+.ln-dialog .who{display:inline-block;margin-right:8px;padding:0 6px;font-size:13px;color:var(--brass);font-weight:600;letter-spacing:.04em;border-bottom:1px solid rgba(224,169,97,.32)}
+.ln.flash{animation:flash 2.4s ease-out;border-radius:6px}
+@keyframes flash{0%{background:rgba(224,169,97,.26)}100%{background:transparent}}
+.reader-foot{display:flex;gap:10px;margin-top:22px;align-items:stretch}
+.navbtn{
+  flex:1;padding:13px 16px;border-radius:11px;border:1px solid var(--line);background:var(--bg-1);
+  font-size:13px;color:var(--fg-2);transition:border-color .15s,background .15s,color .15s;
+  display:flex;flex-direction:column;gap:3px;min-width:0;
+}
+.navbtn:hover{border-color:var(--brass-dim);color:var(--fg);background:var(--bg-2)}
+.navbtn .dir{font-size:10.5px;color:var(--fg-3);letter-spacing:.14em;font-family:var(--mono)}
+.navbtn .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navbtn.next{text-align:right;align-items:flex-end}
+.navbtn.dead{opacity:.35;pointer-events:none}
+
+/* ---------- 检索 ---------- */
+.hit{padding:13px 16px;background:var(--bg-1);border-bottom:1px solid var(--line-soft);display:block;transition:background .13s}
+.hit:hover{background:var(--bg-2)}
+.hit.is-active{background:var(--bg-3);box-shadow:inset 2px 0 0 var(--brass)}
+.hit-top{display:flex;gap:10px;align-items:baseline;font-size:11.5px;color:var(--fg-3);font-family:var(--mono);margin-bottom:5px;flex-wrap:wrap}
+.hit-title{color:var(--brass);font-family:var(--sans);font-size:12.5px}
+.hit-text{font-size:14px;line-height:1.75;color:var(--fg-2)}
+.hit-text mark{background:rgba(224,169,97,.28);color:#ffe0b5;border-radius:3px;padding:0 2px}
+.hit-kind{font-size:10.5px;padding:0 5px;border-radius:4px;border:1px solid var(--line);color:var(--fg-3)}
+
+/* ---------- 分页 ---------- */
+.pager{display:flex;gap:6px;align-items:center;justify-content:center;margin:22px 0 0;flex-wrap:wrap}
+.pager a,.pager span{min-width:34px;padding:6px 10px;text-align:center;border-radius:8px;font-size:12.5px;border:1px solid var(--line);color:var(--fg-2);background:var(--bg-1);font-family:var(--mono)}
+.pager a:hover{border-color:var(--brass-dim);color:var(--brass)}
+.pager .cur{background:rgba(224,169,97,.13);border-color:var(--brass-dim);color:var(--brass)}
+.pager .gap{border:0;background:transparent;color:var(--fg-3)}
+
+/* ---------- 表格 ---------- */
+.table{width:100%;border-collapse:collapse;font-size:13px}
+.table th,.table td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line-soft)}
+.table th{color:var(--fg-3);font-weight:500;font-size:11.5px;letter-spacing:.1em}
+.table td{color:var(--fg-2)}
+.table tr:hover td{background:var(--bg-1)}
+.table .num{font-family:var(--mono);text-align:right;color:var(--fg)}
+.table .path{font-family:var(--mono);font-size:11.5px;word-break:break-all}
+.bar{height:5px;background:var(--bg-2);border-radius:99px;overflow:hidden;min-width:60px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--brass-dim),var(--brass));border-radius:99px}
+
+/* ---------- 杂项 ---------- */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:9px;border:1px solid var(--line);background:var(--bg-1);color:var(--fg-2);font-size:12.5px;cursor:pointer;font-family:var(--sans);transition:all .15s}
+.btn:hover{border-color:var(--brass-dim);color:var(--fg)}
+.btn.on{background:rgba(224,169,97,.13);border-color:var(--brass-dim);color:var(--brass)}
+.muted{color:var(--fg-3)}
+.kbd{font-family:var(--mono);font-size:11px;color:var(--fg-2);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--bg-2)}
+.footer{max-width:1180px;margin:0 auto;padding:0 22px 34px;color:var(--fg-3);font-size:11.5px;line-height:1.9;letter-spacing:.03em}
+.hint{margin:0 0 16px;padding:11px 14px;border-radius:11px;background:rgba(111,211,199,.06);border:1px solid rgba(111,211,199,.2);color:#a8ded7;font-size:12.5px;line-height:1.8}
+
+@media (max-width:760px){
+  .topbar{flex-wrap:wrap;gap:10px;padding:9px 14px}
+  .nav{order:3;width:100%;overflow-x:auto}
+  .searchbox{order:2;max-width:none;flex:1 1 100%;margin-left:0}
+  main{padding:18px 14px 70px}
+  .hero{padding:16px}
+  .hero-name{font-size:24px}
+  .reader-body{padding:20px 17px 24px}
+  .ln{font-size:16px}
+  .grid{grid-template-columns:1fr 1fr;gap:10px}
+  .card{padding:12px 12px 10px}
+  .card-intro{-webkit-line-clamp:2}
+  .lines-grid{grid-template-columns:1fr}
+  .reader-foot{flex-direction:column}
+  .row .rseg{width:56px}
+}
+@media (max-width:430px){
+  .grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#/"><span class="mark">GF2</span><span class="brand-text">语料浏览器</span></a>
+  <nav class="nav" id="nav">
+    <a href="#/" data-k="home">角色</a>
+    <a href="#/segments" data-k="segments">剧情</a>
+    <a href="#/search" data-k="search">检索</a>
+    <a href="#/stats" data-k="stats">统计</a>
+  </nav>
+  <div class="searchbox">
+    <span class="ico">⌕</span>
+    <input id="q" type="search" placeholder="搜 51.8 万条文本" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="全文检索">
+    <kbd>/</kbd>
+  </div>
+</header>
+<main id="view"><div class="loading"><span class="spinner"></span>正在连接本地服务…</div></main>
+<footer class="footer">
+  数据来自游戏本地表，51.8 万条原文只留在服务端；浏览器只拿当页片段。<br>
+  快捷键：<span class="kbd">/</span> 聚焦搜索　<span class="kbd">Esc</span> 清空/取消选择　<span class="kbd">j</span><span class="kbd">k</span> 上下选择　<span class="kbd">Enter</span> 打开　<span class="kbd">g</span> 剧情目录
+</footer>
+<script>
+"use strict";
+/* ============================================================
+   前端逻辑（无框架、无依赖）。所有数据走 /api/*，页面只保留当页内容。
+   ============================================================ */
+var view = document.getElementById('view');
+var nav = document.getElementById('nav');
+var qInput = document.getElementById('q');
+var S = {
+  female: localStorage.getItem('gf2.female') === '1',
+  cursor: -1,
+  cache: {},
+  roles: null,
+  npcs: null,
+  homeType: '全部',
+  homeQuery: '',
+  segSeries: '',
+  segQuery: ''
+};
+
+/* ---------- 小工具 ---------- */
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function num(n){ return (n == null ? 0 : n).toLocaleString('zh-CN'); }
+function go(h){ location.hash = h; }
+function hashParams(){
+  var qs = location.hash.split('?')[1] || '';
+  return new URLSearchParams(qs);
+}
+function speakerLabel(sp){
+  if (!sp) return '';
+  if (sp === '{{user}}') return '你';
+  return sp;
+}
+function typeTag(t){
+  if (!t || t === '未分类') return '<span class="tag mute">未分类</span>';
+  return '<span class="tag">' + esc(t) + '</span>';
+}
+
+/* ---------- API ---------- */
+function api(path){
+  if (S.cache[path]) return Promise.resolve(S.cache[path]);
+  return fetch(path, { headers: { accept: 'application/json' } }).then(function(res){
+    if (!res.ok) {
+      return res.text().then(function(t){
+        throw new Error('HTTP ' + res.status + '：' + String(t).slice(0, 200));
+      });
+    }
+    return res.json();
+  }).then(function(json){
+    S.cache[path] = json;
+    return json;
+  });
+}
+function showLoading(){
+  view.innerHTML = '<div class="loading"><span class="spinner"></span>读取中…</div>';
+  S.cursor = -1;
+}
+function showError(err){
+  view.innerHTML = '<div class="err"><b>出错了</b>：' + esc(err && err.message ? err.message : String(err)) +
+    '<br><span class="muted">如果服务刚启动，可能数据目录还没准备好；回 <a href="#/">首页</a> 或刷新页面重试。</span></div>';
+}
+
+/* ---------- 分页条 ---------- */
+function pager(page, pages, makeHref){
+  if (!pages || pages <= 1) return '';
+  var out = '<div class="pager">';
+  var start = Math.max(1, page - 3);
+  var end = Math.min(pages, start + 6);
+  start = Math.max(1, Math.min(start, end - 6));
+  if (page > 1) out += '<a href="' + makeHref(page - 1) + '">‹</a>';
+  if (start > 1) out += '<a href="' + makeHref(1) + '">1</a>' + (start > 2 ? '<span class="gap">…</span>' : '');
+  for (var i = start; i <= end; i++){
+    out += (i === page) ? '<span class="cur">' + i + '</span>' : '<a href="' + makeHref(i) + '">' + i + '</a>';
+  }
+  if (end < pages) out += (end < pages - 1 ? '<span class="gap">…</span>' : '') + '<a href="' + makeHref(pages) + '">' + pages + '</a>';
+  if (page < pages) out += '<a href="' + makeHref(page + 1) + '">›</a>';
+  return out + '</div>';
+}
+
+/* ============================================================
+   首页：68 自机 + 102 NPC
+   ============================================================ */
+function renderHome(){
+  if (S.roles && S.npcs){ paintHome(); return Promise.resolve(); }
+  showLoading();
+  return Promise.all([api('/api/roles'), api('/api/npcs')]).then(function(res){
+    S.roles = res[0].items;
+    S.npcs = res[1].items;
+    paintHome();
+  }).catch(showError);
+}
+
+function paintHome(){
+  var counts = { '全部': S.roles.length };
+  var types = ['全部'];
+  S.roles.forEach(function(r){
+    var t = r.type || '未分类';
+    if (types.indexOf(t) < 0) types.push(t);
+    counts[t] = (counts[t] || 0) + 1;
+  });
+  types.sort(function(a, b){
+    if (a === '全部') return -1;
+    if (b === '全部') return 1;
+    if (a === '未分类') return 1;
+    if (b === '未分类') return -1;
+    return (counts[b] || 0) - (counts[a] || 0);
+  });
+
+  var q = S.homeQuery.trim().toLowerCase();
+  var roles = S.roles.filter(function(r){
+    if (S.homeType !== '全部' && (r.type || '未分类') !== S.homeType) return false;
+    if (!q) return true;
+    var hay = (r.name + ' ' + (r.code || '') + ' ' + r.gunId + ' ' + (r.introduce || '')).toLowerCase();
+    return hay.indexOf(q) >= 0;
+  });
+  var npcs = (S.homeType === '全部')
+    ? S.npcs.filter(function(n){
+        if (!q) return true;
+        return ((n.name || '') + ' ' + (n.sample || '')).toLowerCase().indexOf(q) >= 0;
+      })
+    : [];
+
+  var html = '<div class="page-head"><div><h1 class="page-title">角色语料</h1>' +
+    '<p class="page-sub">' + S.roles.length + ' 名自机人形 · ' + S.npcs.length +
+    ' 位 NPC · 点开即看她/他全部的官方台词与出场段落</p></div><div class="grow"></div>' +
+    '<input class="mini-input" id="homeFilter" placeholder="按名字 / 代号过滤" value="' + esc(S.homeQuery) + '" aria-label="过滤角色"></div>';
+
+  html += '<div class="filters">';
+  types.forEach(function(t){
+    html += '<button class="chip' + (S.homeType === t ? ' on' : '') + '" data-type="' + esc(t) + '">' +
+      esc(t) + '<span class="n">' + (counts[t] || 0) + '</span></button>';
+  });
+  html += '</div>';
+
+  html += '<div class="grid">';
+  roles.forEach(function(r){
+    html += '<a class="card nav-item" href="#/role/' + encodeURIComponent(r.gunId) + '">' +
+      '<div class="card-top"><span class="card-name">' + esc(r.name) + '</span>' + typeTag(r.type) + '</div>' +
+      '<div class="card-code">' + esc(r.code || r.gunId) + ' · #' + esc(r.gunId) + '</div>' +
+      '<p class="card-intro">' + esc(r.introduce || '（暂无档案简介）') + '</p>' +
+      '<div class="card-foot"><span><b>' + (r.voiceCount || 0) + '</b> 语音</span>' +
+      '<span><b>' + num(r.lineCount) + '</b> 台词行</span>' +
+      '<span><b>' + (r.segments || 0) + '</b> 段</span></div></a>';
+  });
+  if (!roles.length) html += '<div class="empty" style="grid-column:1/-1">没有匹配的自机角色</div>';
+  html += '</div>';
+
+  if (npcs.length){
+    html += '<div class="section"><div class="section-head"><h2 class="section-title">NPC 对话档案</h2>' +
+      '<span class="section-note">' + npcs.length + (q ? ' / ' + S.npcs.length : '') + ' 位</span></div><div class="grid">';
+    npcs.forEach(function(n){
+      html += '<a class="card nav-item" href="#/npc/' + encodeURIComponent(n.name) + '">' +
+        '<div class="card-top"><span class="card-name">' + esc(n.name) + '</span><span class="tag mute">NPC</span></div>' +
+        '<div class="card-code">' + num(n.dialogueCount) + ' 句对话 · ' + num(n.lineCount) + ' 行时间线</div>' +
+        '<p class="card-intro">' + esc(n.sample || '（无采样文本）') + '</p></a>';
+    });
+    html += '</div></div>';
+  }
+
+  view.innerHTML = html;
+
+  var filter = document.getElementById('homeFilter');
+  if (filter){
+    filter.addEventListener('input', function(){
+      S.homeQuery = filter.value;
+      var pos = filter.selectionStart;
+      paintHome();
+      var again = document.getElementById('homeFilter');
+      if (again){ again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+    });
+  }
+  Array.prototype.forEach.call(view.querySelectorAll('.chip'), function(el){
+    el.addEventListener('click', function(){
+      S.homeType = el.getAttribute('data-type');
+      paintHome();
+    });
+  });
+}
+
+/* ============================================================
+   角色页
+   ============================================================ */
+function renderRole(gunId){
+  showLoading();
+  return api('/api/role/' + encodeURIComponent(gunId)).then(function(data){
+    if (!data || !data.role) throw new Error('找不到角色 ' + gunId);
+    var r = data.role;
+    var voiceTotal = (r.voices || []).length + (r.loveVoices || []).length + (r.dailies || []).length;
+
+    var html = '<p class="page-sub"><a href="#/">← 全部角色</a></p>';
+    html += '<div class="hero"><div class="hero-main">';
+    html += '<h1 class="hero-name">' + esc(r.name) + '</h1>';
+    html += '<div class="hero-meta">' + typeTag(r.type) +
+      (r.code ? '<span class="tag mute">' + esc(r.code) + '</span>' : '') +
+      '<span class="tag mute">#' + esc(r.gunId) + '</span></div>';
+    if (r.introduce) html += '<p class="hero-intro">' + esc(r.introduce) + '</p>';
+    if (r.dialogue) html += '<p class="hero-quote">' + esc(r.dialogue) + '</p>';
+    html += '</div><div class="hero-side">' +
+      '<div class="stat"><div class="k">台词行</div><div class="v">' + num(data.timeline ? data.timeline.lineCount : 0) + '</div></div>' +
+      '<div class="stat"><div class="k">剧情段</div><div class="v">' + num(data.docGroups.length) + '</div></div>' +
+      '<div class="stat"><div class="k">对话页</div><div class="v">' + num(data.dialogGroups.length) + '</div></div>' +
+      '<div class="stat"><div class="k">语音 & 日志</div><div class="v">' + num(voiceTotal) + '</div></div>' +
+      '</div></div>';
+
+    if (data.owned.length){
+      html += '<div class="section"><div class="section-head"><h2 class="section-title">好感剧情</h2>' +
+        '<span class="section-note">' + data.owned.length + ' 段 · 她自己的专属剧情</span></div><div class="rows">';
+      data.owned.forEach(function(o){
+        html += '<a class="row nav-item" href="#/read/' + esc(o.seg) + '">' +
+          '<span class="rseg">' + esc(o.seg) + '</span>' +
+          '<span class="rname">' + esc(o.title) + '</span>' +
+          '<span class="rmeta">' + o.lines + ' 行</span></a>';
+      });
+      html += '</div></div>';
+    }
+
+    if (data.docGroups.length){
+      html += '<div class="section"><div class="section-head"><h2 class="section-title">剧情出场</h2>' +
+        '<span class="section-note">点开直接定位到她的第一句</span></div><div class="rows">';
+      data.docGroups.forEach(function(g){
+        html += '<a class="row nav-item" href="#/read/' + esc(g.seg) + '?at=' + encodeURIComponent(g.firstId) + '">' +
+          '<span class="rseg">' + esc(g.seg) + '</span>' +
+          '<span class="rtitle">' + esc(g.title) + '</span>' +
+          '<span class="rmeta">' + g.lines + ' / ' + g.totalLines + '</span></a>';
+      });
+      html += '</div></div>';
+    }
+
+    if (data.dialogGroups.length){
+      html += '<div class="section"><div class="section-head"><h2 class="section-title">对话页片段</h2>' +
+        '<span class="section-note">' + data.dialogGroups.length + ' 组</span></div><div class="rows">';
+      data.dialogGroups.forEach(function(g){
+        html += '<a class="row nav-item" href="#/dialog/' + esc(g.seg) + '">' +
+          '<span class="rseg">' + esc(g.seg) + '</span>' +
+          '<span class="rtitle">对话页</span>' +
+          '<span class="rmeta">' + g.lines + ' 句</span></a>';
+      });
+      html += '</div></div>';
+    }
+
+    if ((r.voices || []).length){
+      html += '<div class="section"><div class="section-head"><h2 class="section-title">系统语音</h2>' +
+        '<span class="section-note">' + r.voices.length + ' 条</span></div><div class="lines-grid">';
+      r.voices.forEach(function(v, i){
+        html += '<div class="vcard"><div class="vt">VOICE ' + (i + 1) + '</div><div class="vc">' + esc(v) + '</div></div>';
+      });
+      html += '</div></div>';
+    }
+
+    if ((r.loveVoices || []).length){
+      html += '<div class="section"><div class="section-head"><h2 class="section-title">好感语音</h2>' +
+        '<span class="section-note">' + r.loveVoices.length + ' 条</span></div><div class="lines-grid">';
+      r.loveVoices.forEach(function(v){
+        html += '<div class="vcard"><div class="vt">' + esc(v.title || v.id) + '</div><div class="vc' +
+          (v.content ? '' : ' dim') + '">' + esc(v.content || '（空）') + '</div></div>';
+      });
+      html += '</div></div>';
+    }
+
+    if ((r.dailies || []).length){
+      html += '<div class="section"><div class="section-head"><h2 class="section-title">日志</h2>' +
+        '<span class="section-note">' + r.dailies.length + ' 条</span></div><div class="lines-grid">';
+      r.dailies.forEach(function(v){
+        html += '<div class="vcard"><div class="vt">' + esc(v.title || v.id) + '</div><div class="vc' +
+          (v.content ? '' : ' dim') + '">' + esc(v.content || '（空）') + '</div></div>';
+      });
+      html += '</div></div>';
+    }
+
+    if (!data.owned.length && !data.docGroups.length && !data.dialogGroups.length && !voiceTotal){
+      html += '<div class="empty">这个角色在提取产物里没有更多语料</div>';
+    }
+    view.innerHTML = html;
+  }).catch(showError);
+}
+
+/* ============================================================
+   NPC 页
+   ============================================================ */
+function renderNpc(name){
+  showLoading();
+  return api('/api/npc/' + encodeURIComponent(name)).then(function(data){
+    if (!data || !data.npc) throw new Error('找不到 NPC：' + name);
+    var n = data.npc;
+    var html = '<p class="page-sub"><a href="#/">← 全部角色</a></p>';
+    html += '<div class="hero"><div class="hero-main"><h1 class="hero-name">' + esc(n.name) + '</h1>' +
+      '<div class="hero-meta"><span class="tag mute">NPC</span>' +
+      '<span class="tag mute">DialoguePageData</span></div>' +
+      '<p class="hero-intro">来自对话页的台词，带说话人标注。</p></div><div class="hero-side">' +
+      '<div class="stat"><div class="k">对话句</div><div class="v">' + num(n.dialogues.length) + '</div></div>' +
+      '<div class="stat"><div class="k">对话页</div><div class="v">' + num(data.dialogGroups.length) + '</div></div>' +
+      '<div class="stat"><div class="k">时间线行</div><div class="v">' + num(data.timeline ? data.timeline.lineCount : 0) + '</div></div>' +
+      '<div class="stat"><div class="k">剧情段</div><div class="v">' + num(data.docGroups.length) + '</div></div>' +
+      '</div></div>';
+
+    if (data.docGroups.length){
+      html += '<div class="section"><div class="section-head"><h2 class="section-title">剧情出场</h2></div><div class="rows">';
+      data.docGroups.forEach(function(g){
+        html += '<a class="row nav-item" href="#/read/' + esc(g.seg) + '?at=' + encodeURIComponent(g.firstId) + '">' +
+          '<span class="rseg">' + esc(g.seg) + '</span><span class="rtitle">' + esc(g.title) + '</span>' +
+          '<span class="rmeta">' + g.lines + ' / ' + g.totalLines + '</span></a>';
+      });
+      html += '</div></div>';
+    }
+
+    html += '<div class="section"><div class="section-head"><h2 class="section-title">对话页</h2>' +
+      '<span class="section-note">' + data.dialogGroups.length + ' 组</span></div><div class="rows">';
+    data.dialogGroups.forEach(function(g){
+      html += '<a class="row nav-item" href="#/dialog/' + esc(g.groupId) + '">' +
+        '<span class="rseg">' + esc(g.groupId) + '</span>' +
+        '<span class="rtitle">' + esc(g.preview || '（空）') + '</span>' +
+        '<span class="rmeta">' + g.count + ' 句</span></a>';
+    });
+    if (!data.dialogGroups.length) html += '<div class="empty">这个 NPC 没有对话页记录</div>';
+    html += '</div></div>';
+    view.innerHTML = html;
+  }).catch(showError);
+}
+
+/* ============================================================
+   对话页阅读
+   ============================================================ */
+function renderDialog(gid){
+  showLoading();
+  return api('/api/dialog/' + encodeURIComponent(gid)).then(function(d){
+    if (!d || !d.lines) throw new Error('找不到对话页 ' + gid);
+    var html = '<div class="reader"><div class="reader-head">' +
+      '<h1 class="reader-title">对话页 ' + esc(d.groupId) + '</h1>' +
+      '<div class="reader-meta"><span>' + esc(d.npc || '') + '</span><span>' + d.lineCount + ' 句</span>' +
+      (d.avatar ? '<span>' + esc(d.avatar) + '</span>' : '') + '</div></div><div class="reader-body">';
+    d.lines.forEach(function(l){
+      var who = speakerLabel(l.speaker);
+      html += '<p class="ln ln-' + esc(l.kind) + '" id="L' + esc(l.id) + '">' +
+        (who ? '<span class="who">' + esc(who) + '</span>' : '') + esc(l.text) + '</p>';
+    });
+    html += '</div></div>';
+    view.innerHTML = html;
+  }).catch(showError);
+}
+
+/* ============================================================
+   剧情阅读器
+   ============================================================ */
+function renderRead(seg){
+  showLoading();
+  var ps = hashParams();
+  var at = ps.get('at') || '';
+  var url = '/api/doc/' + encodeURIComponent(seg) + (S.female ? '?female=1' : '');
+  return api(url).then(function(d){
+    if (!d || !d.children) throw new Error('找不到剧情段 ' + seg);
+    var body = 0;
+    var html = '<div class="reader"><div class="reader-head">' +
+      '<h1 class="reader-title">' + esc(d.title) + '</h1><div class="reader-meta">' +
+      '<span>段 ' + esc(d.seg) + '</span>' +
+      (d.code ? '<span>代号 ' + esc(d.code) + '</span>' : '') +
+      (d.series ? '<span>系列 ' + esc(d.series) + '</span>' : '') +
+      '<span>' + num(d.lineCount) + ' 行</span>' +
+      '<button class="btn' + (S.female ? ' on' : '') + '" id="femaleBtn" title="同一句在游戏里有男/女两种指代版本">女性指代 ' +
+      (S.female ? '开' : '关') + '</button>' +
+      '<button class="btn" id="copyBtn">复制全文</button>' +
+      '</div></div><div class="reader-body">';
+    var multi = d.children.length > 1;
+    d.children.forEach(function(part){
+      if (multi) html += '<div class="part-head">' + esc(part.key) + ' · ' + part.lines.length + ' 行</div>';
+      html += '<div class="part">';
+      part.lines.forEach(function(l){
+        if (l.kind === 'empty' || !l.text) return;
+        body += 1;
+        var who = speakerLabel(l.speaker);
+        html += '<p class="ln ln-' + esc(l.kind) + '" id="L' + esc(l.id) + '">' +
+          (who ? '<span class="who">' + esc(who) + '</span>' : '') + esc(l.text) + '</p>';
+      });
+      html += '</div>';
+    });
+    if (!body) html += '<p class="muted">这一段没有可显示的文本。</p>';
+    html += '</div><div class="reader-foot">' +
+      (d.prev
+        ? '<a class="navbtn prev" href="#/read/' + esc(d.prev) + '"><span class="dir">上一段 ' + esc(d.prev) + '</span><span class="t">' + esc(d.prevTitle || '') + '</span></a>'
+        : '<span class="navbtn prev dead"><span class="dir">上一段</span><span class="t">已经是第一段</span></span>') +
+      (d.next
+        ? '<a class="navbtn next" href="#/read/' + esc(d.next) + '"><span class="dir">下一段 ' + esc(d.next) + '</span><span class="t">' + esc(d.nextTitle || '') + '</span></a>'
+        : '<span class="navbtn next dead"><span class="dir">下一段</span><span class="t">已经是最后一段</span></span>') +
+      '</div></div>';
+    view.innerHTML = html;
+
+    var fbtn = document.getElementById('femaleBtn');
+    if (fbtn) fbtn.addEventListener('click', function(){
+      S.female = !S.female;
+      localStorage.setItem('gf2.female', S.female ? '1' : '0');
+      renderRead(seg);
+    });
+
+    var cbtn = document.getElementById('copyBtn');
+    if (cbtn) cbtn.addEventListener('click', function(){
+      var parts = [];
+      d.children.forEach(function(part){
+        part.lines.forEach(function(l){
+          if (l.kind === 'empty' || !l.text) return;
+          var who = speakerLabel(l.speaker);
+          parts.push(who ? who + '：' + l.text : l.text);
+        });
+      });
+      var text = d.title + '\n\n' + parts.join('\n');
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(function(){ cbtn.textContent = '已复制 ' + parts.length + ' 行'; },
+          function(){ cbtn.textContent = '复制失败（浏览器拒绝）'; });
+      } else {
+        cbtn.textContent = '浏览器不支持剪贴板';
+      }
+    });
+
+    if (at){
+      var el = document.getElementById('L' + at);
+      if (el){
+        el.scrollIntoView({ block: 'center' });
+        el.classList.add('flash');
+      }
+    } else {
+      window.scrollTo({ top: 0 });
+    }
+  }).catch(showError);
+}
+
+/* ============================================================
+   剧情目录
+   ============================================================ */
+function renderSegments(){
+  var ps = hashParams();
+  if (ps.get('q') != null) S.segQuery = ps.get('q');
+  if (ps.get('series') != null) S.segSeries = ps.get('series');
+  var page = parseInt(ps.get('page') || '1', 10) || 1;
+  showLoading();
+
+  var url = '/api/segments?page=' + page + '&size=60';
+  if (S.segQuery) url += '&q=' + encodeURIComponent(S.segQuery);
+  if (S.segSeries) url += '&series=' + encodeURIComponent(S.segSeries);
+
+  return api(url).then(function(d){
+    var html = '<div class="page-head"><div><h1 class="page-title">剧情目录</h1>' +
+      '<p class="page-sub">共 ' + num(d.total) + ' 段 · 每段是一段完整剧情，点开按行读</p></div>' +
+      '<div class="grow"></div>' +
+      '<input class="mini-input" id="segFilter" placeholder="按段号 / 标题 / 代号过滤" value="' + esc(S.segQuery) + '" aria-label="过滤剧情段"></div>';
+    html += '<div class="filters">';
+    [['', '全部'], ['M', '主线 M'], ['A', '支线 A'], ['T', '好感 T'], ['E', '活动 E'], ['F', '番外 F'], ['P', '通讯 P']].forEach(function(pair){
+      html += '<button class="chip' + (S.segSeries === pair[0] ? ' on' : '') + '" data-series="' + esc(pair[0]) + '">' + esc(pair[1]) + '</button>';
+    });
+    html += '</div><div class="rows">';
+    d.items.forEach(function(it){
+      html += '<a class="row nav-item" href="#/read/' + esc(it.seg) + '">' +
+        '<span class="rseg">' + esc(it.seg) + '</span>' +
+        '<span class="rtitle">' + esc(it.title) + '</span>' +
+        '<span class="rmeta">' + it.lines + ' 行</span></a>';
+    });
+    if (!d.items.length) html += '<div class="empty">没有匹配的段</div>';
+    html += '</div>';
+    html += pager(d.page, d.pages, function(p){
+      var u = '#/segments?page=' + p;
+      if (S.segQuery) u += '&q=' + encodeURIComponent(S.segQuery);
+      if (S.segSeries) u += '&series=' + encodeURIComponent(S.segSeries);
+      return u;
+    });
+    view.innerHTML = html;
+    window.scrollTo({ top: 0 });
+
+    var f = document.getElementById('segFilter');
+    if (f){
+      var timer = null;
+      f.addEventListener('input', function(){
+        clearTimeout(timer);
+        timer = setTimeout(function(){
+          S.segQuery = f.value;
+          go('#/segments?page=1' + (S.segQuery ? '&q=' + encodeURIComponent(S.segQuery) : '') +
+            (S.segSeries ? '&series=' + encodeURIComponent(S.segSeries) : ''));
+        }, 280);
+      });
+    }
+    Array.prototype.forEach.call(view.querySelectorAll('.chip'), function(el){
+      el.addEventListener('click', function(){
+        S.segSeries = el.getAttribute('data-series');
+        go('#/segments?page=1' + (S.segQuery ? '&q=' + encodeURIComponent(S.segQuery) : '') +
+          (S.segSeries ? '&series=' + encodeURIComponent(S.segSeries) : ''));
+      });
+    });
+  }).catch(showError);
+}
+
+/* ============================================================
+   全文检索
+   ============================================================ */
+function renderSearch(){
+  var ps = hashParams();
+  var q = ps.get('q');
+  if (q == null) q = '';
+  var page = parseInt(ps.get('page') || '1', 10) || 1;
+  qInput.value = q;
+  showLoading();
+
+  if (!q.trim()){
+    view.innerHTML = '<div class="page-head"><div><h1 class="page-title">全文检索</h1>' +
+      '<p class="page-sub">在 19.3 万剧情行、51.8 万条文本里找一句话</p></div></div>' +
+      '<div class="hint">在上方输入关键词回车即可。多个关键词用空格分隔，按「同时出现」匹配（AND），' +
+      '例如「可露凯 指挥官」。检索在服务端完成，浏览器只拿到当页命中片段。</div>' +
+      '<div class="filters">' +
+      ['指挥官', '可露凯', '誓约', '艾莫号', 'H.I.D.E.'].map(function(w){
+        return '<a class="chip" href="#/search?q=' + encodeURIComponent(w) + '">' + esc(w) + '</a>';
+      }).join('') + '</div>';
+    return;
+  }
+
+  return api('/api/search?q=' + encodeURIComponent(q) + '&page=' + page + '&size=20').then(function(d){
+    var html = '<div class="page-head"><div><h1 class="page-title">「' + esc(d.q) + '」</h1>' +
+      '<p class="page-sub">命中 ' + num(d.total) + ' 行 · 第 ' + d.page + ' / ' + (d.pages || 1) + ' 页 · 扫描 ' +
+      num(d.scanned) + ' 行，耗时 ' + d.ms + ' ms</p></div></div>';
+    if (!d.total){
+      html += '<div class="empty">没找到。试试更短的词，或多几个关键词用空格分开。</div>';
+      view.innerHTML = html;
+      return;
+    }
+    html += '<div class="rows" style="gap:0">';
+    d.hits.forEach(function(h){
+      var snip = esc(h.snippet.pre) + '<mark>' + esc(h.snippet.match) + '</mark>' + esc(h.snippet.post);
+      html += '<a class="hit nav-item" href="#/read/' + esc(h.seg) + '?at=' + encodeURIComponent(h.id) + '">' +
+        '<div class="hit-top"><span class="hit-title">' + esc(h.title) + '</span>' +
+        '<span>段 ' + esc(h.seg) + '</span><span>行 ' + esc(h.id) + '</span>' +
+        '<span class="hit-kind">' + esc(h.kind) + '</span>' +
+        (h.speaker ? '<span>' + esc(speakerLabel(h.speaker)) + '</span>' : '') + '</div>' +
+        '<div class="hit-text">' + snip + '</div></a>';
+    });
+    html += '</div>';
+    html += pager(d.page, d.pages, function(p){
+      return '#/search?q=' + encodeURIComponent(d.q) + '&page=' + p;
+    });
+    view.innerHTML = html;
+    window.scrollTo({ top: 0 });
+  }).catch(showError);
+}
+
+/* ============================================================
+   统计
+   ============================================================ */
+function renderStats(){
+  showLoading();
+  return api('/api/stats').then(function(d){
+    var c = d.counts;
+    var rows = [
+      ['全量文本（LangPackage）', c.texts],
+      ['剧情行（去重）', c.rows],
+      ['剧情段（6 位段号）', c.segments],
+      ['段目录（AvgPlotData）', c.catalog],
+      ['有标题的段', c.segmentsWithTitle],
+      ['自机角色', c.roles],
+      ['NPC', c.npcs],
+      ['NPC 对话句', c.npcDialogues],
+      ['对话页组', c.dialogGroups],
+      ['时间线档案', c.timelineProfiles],
+      ['时间线行', c.timelineLines],
+      ['好感语音', c.loveVoices],
+      ['系统语音', c.voiceLines],
+      ['日志', c.dailies]
+    ];
+    var html = '<div class="page-head"><div><h1 class="page-title">数据统计</h1>' +
+      '<p class="page-sub">模型装配于 ' + esc(d.builtAt) + ' · ' +
+      Object.keys(d.timings).map(function(k){ return k + ' ' + d.timings[k] + 'ms'; }).join(' / ') +
+      '</p></div></div>';
+
+    html += '<table class="table"><thead><tr><th>项目</th><th style="text-align:right">数量</th></tr></thead><tbody>';
+    rows.forEach(function(r){
+      html += '<tr><td>' + esc(r[0]) + '</td><td class="num">' + num(r[1]) + '</td></tr>';
+    });
+    html += '</tbody></table>';
+
+    var maxSeries = Math.max.apply(null, d.series.map(function(s){ return s.count; })) || 1;
+    html += '<div class="section"><div class="section-head"><h2 class="section-title">剧情系列分布</h2>' +
+      '<span class="section-note">按 AvgPlotData 的系列归类</span></div>' +
+      '<table class="table"><thead><tr><th>系列</th><th style="text-align:right">段数</th><th style="width:45%">占比</th></tr></thead><tbody>';
+    d.series.forEach(function(s){
+      html += '<tr><td>' + esc(s.name) + '</td><td class="num">' + num(s.count) + '</td>' +
+        '<td><div class="bar"><i style="width:' + Math.round(s.count / maxSeries * 100) + '%"></i></div></td></tr>';
+    });
+    html += '</tbody></table></div>';
+
+    html += '<div class="section"><div class="section-head"><h2 class="section-title">角色类型分布</h2></div>' +
+      '<table class="table"><thead><tr><th>类型</th><th style="text-align:right">人数</th></tr></thead><tbody>';
+    d.types.forEach(function(t){
+      html += '<tr><td>' + esc(t.name) + '</td><td class="num">' + num(t.count) + '</td></tr>';
+    });
+    html += '</tbody></table></div>';
+
+    html += '<div class="section"><div class="section-head"><h2 class="section-title">数据来源</h2></div>' +
+      '<table class="table"><tbody>' +
+      '<tr><td>游戏数据目录</td><td class="path">' + esc(d.dataDir) + '</td></tr>' +
+      '<tr><td>产物目录</td><td class="path">' + esc(d.outDir) + '</td></tr>' +
+      '<tr><td>角色档案</td><td class="path">' + esc(d.files.roles || '（缺失）') + '</td></tr>' +
+      '<tr><td>NPC 档案</td><td class="path">' + esc(d.files.npcs || '（缺失）') + '</td></tr>' +
+      '<tr><td>时间线</td><td class="path">' + esc(d.files.timeline || '（缺失）') + '</td></tr>' +
+      '</tbody></table></div>';
+    view.innerHTML = html;
+  }).catch(showError);
+}
+
+/* ============================================================
+   路由
+   ============================================================ */
+function markNav(head){
+  Array.prototype.forEach.call(nav.querySelectorAll('a'), function(a){
+    var k = a.getAttribute('data-k');
+    var on = (k === 'home' && (!head || head === 'role' || head === 'npc' || head === 'dialog')) ||
+      (k === 'segments' && (head === 'read' || head === 'segments')) ||
+      (k && k === head);
+    a.className = on ? 'on' : '';
+  });
+}
+
+function route(){
+  var raw = location.hash.replace(/^#/, '');
+  if (!raw) raw = '/';
+  var pathPart = raw.split('?')[0];
+  var parts = pathPart.split('/').filter(Boolean);
+  var head = parts[0] || '';
+  S.cursor = -1;
+  markNav(head);
+
+  if (!head) return renderHome();
+  if (head === 'role') return renderRole(decodeURIComponent(parts[1] || ''));
+  if (head === 'npc') return renderNpc(decodeURIComponent(parts[1] || ''));
+  if (head === 'read') return renderRead(parts[1] || '');
+  if (head === 'dialog') return renderDialog(parts[1] || '');
+  if (head === 'segments') return renderSegments();
+  if (head === 'search') return renderSearch();
+  if (head === 'stats') return renderStats();
+  view.innerHTML = '<div class="empty">没有这个页面：' + esc(head) + '　<a href="#/">回首页</a></div>';
+}
+window.addEventListener('hashchange', route);
+
+/* ---------- 搜索框 ---------- */
+function submitSearch(){
+  var v = qInput.value.trim();
+  go('#/search?q=' + encodeURIComponent(v));
+  qInput.blur();
+}
+qInput.addEventListener('keydown', function(e){
+  if (e.key === 'Enter'){ e.preventDefault(); submitSearch(); }
+  if (e.key === 'Escape'){ qInput.value = ''; qInput.blur(); }
+});
+
+/* ---------- 全局键盘 ---------- */
+document.addEventListener('keydown', function(e){
+  var t = e.target;
+  var typing = !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
+
+  if (e.key === '/' && !typing){
+    e.preventDefault();
+    qInput.focus();
+    qInput.select();
+    return;
+  }
+  if (e.key === 'Escape'){
+    if (typing){ t.blur(); return; }
+    var cur = view.querySelector('.is-active');
+    if (cur) cur.classList.remove('is-active');
+    S.cursor = -1;
+    return;
+  }
+  if (typing) return;
+
+  if (e.key === 'j' || e.key === 'k'){
+    var items = view.querySelectorAll('.nav-item');
+    if (!items.length) return;
+    e.preventDefault();
+    if (S.cursor >= 0 && items[S.cursor]) items[S.cursor].classList.remove('is-active');
+    S.cursor = Math.max(0, Math.min(items.length - 1, S.cursor + (e.key === 'j' ? 1 : -1)));
+    var el = items[S.cursor];
+    el.classList.add('is-active');
+    el.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (e.key === 'Enter' && S.cursor >= 0){
+    var items2 = view.querySelectorAll('.nav-item');
+    var target = items2[S.cursor];
+    if (target && target.getAttribute('href')){ e.preventDefault(); go(target.getAttribute('href')); }
+    return;
+  }
+  if (e.key === 'g'){ go('#/segments'); return; }
+  if (e.key === 's'){ go('#/search'); return; }
+});
+
+route();
+</script>
+</body>
+</html>
