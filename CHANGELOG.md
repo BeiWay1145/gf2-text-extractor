@@ -2,18 +2,65 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格。
 
-## [Unreleased]
+## [0.7.0] - 2026-11-05
+
+维护版：修掉一批「文档说支持、实际不工作」的缺陷，让 CLI 能被脚本可靠调用。
+**前端阅读器与剧情播放器已在 0.6 之前的重构中移除**，本次一并把文档里残留的描述清掉。
+
+### Fixed
+
+- **npm 包完全跑不起来**（P0）：`package.json` 的 `files` 只列了 4 个根文件，
+  `lib/` 与 `tools/` 全被漏掉，装完包后任何命令都会因 `require('./lib/...')` 失败。
+  现在打包 31 个文件 / 40.7 kB（解包 113.8 kB）。同时补 `scripts.test`。
+- **「扁平布局」是假的**：CLI 与 `lib/tables.js` 都宣称支持 `*.bytes` 直接平铺的目录，
+  但 `story` / `table` / `roles` / `npc` / `timeline` / `utage` 内部写死 `path.join(data,'Table')`，
+  扁平目录下会报「跳过（不存在）」或「表不存在」。
+  新增统一表目录解析层 `lib/tables.js`（`resolveTableFile` / `requireTableFile` / `isFlatLayout`），
+  所有命令改走它；`lib/manifest.js` 的缓存清单同样兼容两种布局。
+- **错误路径退出码全是 0**：`table --name 不存在的表`、`export plots` 不给 `--segments`、
+  `export foo`（未知类型）以前都只打印错误、退出码仍是 0，自动化调用会被骗。
+  新增 `lib/cli.js` 的 `fail()`（置 `process.exitCode=1`），各命令返回 `true/false`，
+  主程序据此决定退出码。段号全都没命中时也算失败。
+- **`timeline` 硬编码角色表与游戏数据不一致**：`lib/commands/timeline.js` 内置 64 条
+  `gunIdMap`，而 `GunData.bytes` 是 68 条。后果是希丽雅 / 代理人 / 针 被误判成 NPC，
+  纳美西丝·衍光 与 寇尔芙·镜刻 匹配不上（旧表里只有旧名「衍光」）。
+  改为直接读 `GunData`（字段 2 与 3 都登记），不再内置任何角色名单。
+  实测时间线 167 名 = 自机 62 + NPC 105。GunData 的 68 名里有 6 名从未在
+  `DialoguePageData` 说过话，所以自机只统计到 62。
+- **`export --readable` 目录不存在直接 ENOENT 崩**：`501001.json` 写了但可读版丢失，
+  且退出码为 0。现在会自动创建目录。
+- **`pauseIfWindows` 在非交互环境挂住**：Windows 下无条件执行 `pause`，
+  管道 / CI / 重定向运行时 stdin 不是 TTY，会永久等按键。现在先判 `process.stdin.isTTY`
+  并尊重 `CI` / `NO_PAUSE` 环境变量。
+- **`book` / `utage` 依赖检查往 stderr 喷 Python traceback**：`execFileSync` 没接管 stderr。
+  现在只取 stdout，装不上 UnityPy 时给出干净的中文提示。
+
+### Changed
+
+- `ab` / `book` / `utage` 的 bundle 目录统一由 `findBundleDir()` 解析，
+  支持 `AssetBundles_Windows` / `bundles` / `AssetBundles_Android` 三种命名。
+- CLI 帮助重写：补上 `export books|plots`、`--segments`、`--from-index`、`--readable`，
+  移除已经不存在的 `--port`。扁平布局写进 `--data` 说明。
+- README 重写：删掉已不存在的阅读器 / 播放器 / `gf2-reader.js` / exe 下载章节，
+  条数更新为实测值（68 角色 / 102 NPC / 167 时间线 / 51.8 万文本），
+  补上剧情段号规则与「说话人标注边界」两节。
+- `ACCEPTANCE.md` 按实测重写：原版十条里有 5 处段号或引文错误（同调演练实为 617002、
+  远日点为 109001–109029 与 110001–110046、伊利昂之围为 123018、皮肤剧情在
+  Avg3dContentData、附录两句台词全表 0 命中），已逐条改正并标明改了什么。
+  另修正两处引文错字：「从不顾**忌**」→「从不顾**惜**」、「还不**赖**」→「还**不错**」。
+- `HANDOFF.md` 按 0.7.0 重写：删掉全部已删除文件（`gf2-reader.js` / `reader_index.html` /
+  `player.html` / `gf2-text-extractor.tpl.js` / `tools/gen_player_data.js`），
+  补上 0.7.0 的修复清单、段号换算规则、说话人边界与回归口径。
 
 ### 计划中（TODO）
 
-- Spine 动态立绘解析（主角差分立绘 + 进出场动画还原）
-- 主线人声语音（确认游戏下载完整 VO 语音包后启用）
-- 演出动画还原（ActorShowTask 进出场/位置/方向指令）
-- 多语言一键切换完善
-- 阅读器导出 Markdown/CSV
-- 剧情时间线可视化
 - 增量解包（仅重解析变化的表）
-- 追加区编码段/加密剧情缓存（GameAOTMain 原生层）破译后补全说话人归属
+- 多语言一键切换完善
+- 角色名 → gunId 的独立查找命令（目前散落在各命令的读表逻辑里）
+
+> ⚠️ **0.6.x 及更早记录里的「阅读器」「剧情播放器」「exe 内嵌页面」等能力，
+> 已在 0.6 系列的内部重构（提交 6afafbf refactor(step3)：移除阅读器与播放器等前端代码）中删除，
+> 现在仓库只提供零依赖 Node CLI。以下历史记录保留原貌，不再逐条改写。**
 
 ## [0.6.5] - 2026-XX-XX
 
@@ -222,3 +269,10 @@
 | 0.4.0 | ✅ 已发布（GitHub Release v0.4.0） |
 | 0.4.1 | ✅ 已发布（GitHub Release v0.4.1） |
 | 0.5.0 | ✅ 已发布（GitHub Release v0.5.0） |
+| 0.6.0 | ✅ 已发布（GitHub Release v0.6.0） |
+| 0.6.1 | ✅ 已发布（GitHub Release v0.6.1） |
+| 0.6.2 | ✅ 已发布（GitHub Release v0.6.2） |
+| 0.6.3 | ✅ 已发布（GitHub Release v0.6.3） |
+| 0.6.4 | ✅ 已发布（GitHub Release v0.6.4） |
+| 0.6.5 | ✅ 已发布（GitHub Release v0.6.5） |
+| 0.7.0 | 🟡 未发布（维护版：CLI 缺陷修复 + 文档对齐） |

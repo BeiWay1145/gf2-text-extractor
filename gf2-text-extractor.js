@@ -22,7 +22,8 @@ const path = require('path');
 
 const { findDataDir } = require('./lib/find-data');
 const { ensureDir } = require('./lib/util');
-const { printHelp } = require('./lib/cli');
+const { printHelp, fail } = require('./lib/cli');
+const { isFlatLayout } = require('./lib/tables');
 const { cmdStory } = require('./lib/commands/story');
 const { cmdTable } = require('./lib/commands/table');
 const { cmdRoles } = require('./lib/commands/roles');
@@ -71,36 +72,41 @@ async function main() {
     }
     // 支持两种布局：标准游戏目录（有 Table/ 子目录）与扁平导出目录
     // （如 _data/raw-bytes/ 直接放着 *.bytes 文件）
-    const hasTableDir = fs.existsSync(path.join(args.data, 'Table'));
-    const hasFlat = fs.existsSync(args.data) &&
-      fs.readdirSync(args.data).some(f => f.endsWith('.bytes'));
-    const hasBundles = fs.existsSync(path.join(args.data, 'bundles')) ||
-      fs.existsSync(path.join(args.data, 'AssetBundles_Windows'));
-    if (!hasTableDir && !hasFlat && !hasBundles) {
-      console.log('错误: --data 目录下没有可识别的数据（Table/ 或 *.bytes 或 bundles/）: ' + args.data);
+    if (!fs.existsSync(args.data)) {
+      console.log('错误: --data 目录不存在: ' + args.data);
+      process.exit(1);
+    }
+    const hasFlat = isFlatLayout(args.data);
+    const hasBundles = ['bundles', 'AssetBundles_Windows', 'AssetBundles_Android']
+      .some(d => fs.existsSync(path.join(args.data, d)));
+    if (!hasFlat && !hasBundles) {
+      console.log('错误: --data 目录下没有可识别的数据（Table/ 或 *.bytes 或 AssetBundles_Windows/）: ' + args.data);
       process.exit(1);
     }
     args.out = args.out || path.resolve(args.data, '..', '..', 'gf2_export');
     ensureDir(args.out);
   }
 
+  // 各命令失败时返回 false 或调用 fail()（会置 exitCode=1）
+  let ok = true;
   switch (cmd) {
-    case 'story': await cmdStory(args); break;
-    case 'table': await cmdTable(args); break;
-    case 'roles': await cmdRoles(args); break;
-    case 'npc': await cmdNpc(args); break;
-    case 'timeline': await cmdTimeline(args); break;
-    case 'ab': await cmdAb(args); break;
-    case 'utage': await cmdUtage(args); break;
-    case 'book': await cmdBook(args); break;
-    case 'export': await cmdExport(args); break;
-    case 'all': await cmdAll(args); break;
-    case 'auto': await cmdAuto(args); break;
+    case 'story': ok = await cmdStory(args); break;
+    case 'table': ok = await cmdTable(args); break;
+    case 'roles': ok = await cmdRoles(args); break;
+    case 'npc': ok = await cmdNpc(args); break;
+    case 'timeline': ok = await cmdTimeline(args); break;
+    case 'ab': ok = await cmdAb(args); break;
+    case 'utage': ok = await cmdUtage(args); break;
+    case 'book': ok = await cmdBook(args); break;
+    case 'export': ok = await cmdExport(args); break;
+    case 'all': ok = await cmdAll(args); break;
+    case 'auto': ok = await cmdAuto(args); break;
     default:
       console.log('未知命令: ' + cmd);
       printHelp();
       process.exit(1);
   }
+  if (ok === false && !process.exitCode) process.exitCode = 1;
 }
 
 main().catch(e => { console.error('错误: ' + e.message); process.exit(1); });

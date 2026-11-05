@@ -1,6 +1,8 @@
-# 项目交接文档（2026-10-23）
+# 项目交接文档
 
-> 本文档由上一轮对话整理，供接手者快速了解项目历史与当前状态。
+> 上一版是 2026-10-23 写的，里面列的阅读器、播放器、`gf2-reader.js`、`reader_index.html`、`player.html`、`gf2-text-extractor.tpl.js`、`tools/gen_player_data.js` 全部已在重构提交 `6afafbf` 中删除，那份文件清单已经失效。
+>
+> **本版按 0.7.0 的实际代码重写。** 全部条目都在本机游戏数据上跑过，不是照抄旧文档。
 
 ---
 
@@ -10,122 +12,197 @@
 
 - 仓库：https://github.com/BeiWay1145/gf2-text-extractor
 - 本地路径：`D:/Code/Reasonix_Projects/gf2-text-extractor`
-- 当前版本：**0.6.5**
-- 最后推送：2026-08-22
-- 技术栈：纯 Node.js（零依赖），可选 Python（UnityPy，用于进阶提取）
+- 当前版本：**0.7.0**（未发布）
+- 技术栈：纯 Node.js ≥ 20，零运行时依赖；可选 Python + UnityPy（仅 `book` / `utage` 两个命令需要）
+
+**核心价值：从游戏本地数据里抠出 wiki 上没有的文本。**
 
 ---
 
-## 二、上一轮做了什么（按时间顺序）
-
-### 阶段 1：起步（一次性）
-- 从游戏 Data 目录解包 `LangPackageTable`，得到 46 万+ 条文本
-- 生成角色档案（64 名自机）、NPC 档案（156 说话人）、剧情时间线（158 角色）
-- 做了本地阅读器（Node 无依赖 web server）
-- 打包 exe（node SEA）
-- 建 GitHub 仓库并发布
-
-### 阶段 2：阅读器改进
-- 侧栏按【自机/NPC】分组折叠 + 角色名搜索过滤
-- 角色详情页内增加「在当前角色文本中搜索」
-- README 修正散爆网址、加 powered-by 标识、新增 CHANGELOG
-- exe 缓存：Data 未变化时跳过解包直接启动
-
-### 阶段 3：Utage 剧本提取（3D 演出）
-- 定位到 Utage 剧本存储在 AssetBundle 的 `DialogueTask` 里
-- 通过 `Groupid` 链路关联到 `DialoguePageData`
-- 产出：活动 ChapterA22，29 名角色 / 1007 条带说话人台词
-
-### 阶段 4：剧情播放器（最大的一次）
-- 语音音频提取（ACB → wav）
-- 按章节还原完整剧情脚本 + 索引
-- 构建播放器：历史 log、UI 隐藏、自动播放、快进倍速、逐句/全部跳过、立绘差分、打字机效果、BGE 音效
-- 产出：`player.html`（11 KB）+ `reader_index.html`（32.6 KB）+ `tools/gen_player_data.js`
-
-### 阶段 5：数据补全
-- 追加「全剧本台词」：GitHub 解包仓库 1979 个 Utage 剧本 → 107,507 条台词 / 164 说话人
-- 追加「新章剧情 2025.8 后」：本地 3.0.3531（2026-08）AvgContent 新章全文 56,934 条（主线 16-24 + 活动 24-32 + 特别章 99）
-
----
-
-## 三、当前文件清单
-
-| 文件 | 大小 | 作用 |
-|---|---|---|
-| `gf2-text-extractor.js` | 93.7 KB | **主程序**（CLI + 服务端） |
-| `gf2-reader.js` | 5.1 KB | 阅读器启动器 |
-| `reader_index.html` | 32.6 KB | **阅读器前端** |
-| `player.html` | 11.0 KB | **剧情播放器前端** |
-| `gf2-text-extractor.tpl.js` | 49.6 KB | 模板（SEA 打包用） |
-| `scripts/build-sea.js` | 1.7 KB | SEA 打包脚本 |
-| `tools/utage_extract.py` | 3.1 KB | Utage 剧本提取（Python+UnityPy） |
-| `tools/extract_audio.js` | 2.5 KB | 音频提取 |
-| `tools/extract_avatars.py` | 2.3 KB | 立绘提取 |
-| `tools/gen_player_data.js` | 2.3 KB | 播放器数据生成 |
-
-**注意：根目录有 4 个 `tools_*.js/py` 与 `tools/` 下同名文件重复**（历史遗留），这是重构应清理的对象。
-
----
-
-## 四、已知问题
-
-| # | 问题 | 状态 |
-|---|---|---|
-| 1 | 根目录 4 个 `tools_*` 与 `tools/` 下文件重复 | 待清理 |
-| 2 | 主程序 `gf2-text-extractor.js` 93.7 KB 单文件，职责过多 | 待重构 |
-| 3 | 播放器前端与阅读器前端耦合在同一服务 | 待拆分 |
-| 4 | Python 工具需要 UnityPy，未做依赖检查 | 待改进 |
-| 5 | 无测试 | 待补 |
-
----
-
-## 五、本次任务要求（用户明确）
-
-1. **先重构**
-2. **写 todo list**
-3. **去掉剧情播放器等「给人看的前端」功能**
-4. **目标是让 Agent 能直接读取数据**（机器可读优先）
-
-### 关键理解
-
-用户的原话：「剧情播放器什么的让人看的前端等功能去掉，让 agent 能读取就好」
-
-**这意味着：**
-- `player.html`、`reader_index.html` 这类给人看的 UI 可以移除或降级
-- 数据输出格式要**对 Agent 友好**（JSON / JSONL / 结构化纯文本）
-- CLI 参数要清晰，能让脚本化调用
-- 不需要 web server（除非为了兼容）
-
-**但要保留：**
-- 所有提取能力（story / roles / npc / timeline / utage / table / ab）
-- 数据完整性
-
----
-
-## 六、用户的原始需求（解释为什么做这个）
+## 二、用户的原始需求（为什么有这个东西）
 
 用户在做《少女前线2：追放》的 SillyTavern 角色卡（可露凯 / HK416），需要：
-- 主线剧情全文
-- **整备式剧情**（当前 wiki 拿不到）
-- **誓约剧情（婚纱）**（当前 wiki 拿不到）
 
-所以这个工具的核心价值是：**从游戏本地数据里抠出 wiki 上没有的文本**。
+- 主线剧情全文
+- **整备式剧情**（wiki 拿不到）
+- **誓约剧情（婚纱）**（wiki 拿不到）
+
+所以这个工具不做「给人看的 UI」，做的是「给 Agent 读的数据」。
+
+用户原话：「剧情播放器什么的让人看的前端等功能去掉，让 agent 能读取就好」
+
+---
+
+## 三、当前文件清单（0.7.0 实测）
+
+### 根目录
+
+| 文件 | 行数 | 作用 |
+|---|---|---|
+| `gf2-text-extractor.js` | 111 | **CLI 主程序**：手写 argv 解析 + 命令分发 |
+| `package.json` | — | 0.7.0，`files` 已补 `lib/` `tools/` `scripts/` |
+| `README.md` | — | 用法与命令表 |
+| `CHANGELOG.md` | — | 版本历史，0.7.0 条目已补 |
+| `ACCEPTANCE.md` | — | 十条验收清单（按实测重写，见该文件） |
+| `HANDOFF.md` | — | 本文 |
+
+### `lib/`（公共模块，11 个）
+
+| 文件 | 行数 | 作用 |
+|---|---|---|
+| `protobuf.js` | 131 | `readVarint` / `parseMessage` / `decodeTable` / `parseLangPackage` |
+| `fields.js` | 21 | `getTextMap` / `resolveField` / `numOf` / `fieldOf` |
+| `tables.js` | 70 | **统一表目录解析层**。`tableDirCandidates` / `resolveTableFile` / `requireTableFile` / `isFlatLayout` / `loadTextMap` |
+| `cli.js` | 76 | `printHelp` / `fail`（含 exitCode=1） / `warn` / `pauseIfWindows` |
+| `find-data.js` | 20 | 向上 6 层找 `GF2_Exilium_Data/LocalCache/Data` |
+| `manifest.js` | 47 | 解包缓存 `.gf2_manifest.json` |
+| `assetbundle.js` | 16 | AssetBundle 解密，只 XOR 前 `0x1000*8 = 32768` 字节 |
+| `plot-segment-map.js` | 81 | 剧情代号 → 段号换算（详见第五节） |
+| `plot-line-classify.js` | 131 | 行分类：旁白 / 系统 / 对话；说话人启发式**已停用**（准确率 49.2%） |
+| `util.js` | 19 | `ensureDir` 等小工具 |
+
+### `lib/commands/`（11 个命令）
+
+| 文件 | 行数 | 命令 |
+|---|---|---|
+| `auto.js` | 59 | `auto`（默认） |
+| `story.js` | 32 | `story` |
+| `roles.js` | 85 | `roles` |
+| `npc.js` | 49 | `npc` |
+| `timeline.js` | 103 | `timeline` |
+| `table.js` | 24 | `table` |
+| `ab.js` | 38 | `ab` |
+| `utage.js` | 147 | `utage`（需 UnityPy） |
+| `book.js` | 246 | `book`（需 UnityPy） |
+| `export.js` | 321 | `export books \| plots` |
+| `all.js` | 21 | `all`（串联 story + roles + npc + timeline） |
+
+### 其他
+
+| 文件 | 行数 | 作用 |
+|---|---|---|
+| `test/acceptance.js` | 131 | 验收脚本，`npm test` 即跑它 |
+| `test/klukai-scan.js` | 356 | 可露凯剧情扫描器，产物在 `reports/` |
+| `scripts/build-sea.js` | 41 | SEA 打包（`npm run build:sea`） |
+| `tools/book_extract.py` | 110 | .book 提取参考实现 |
+| `tools/utage_extract.py` | 88 | Utage 提取参考实现 |
+| `tools/extract_audio.js` | 73 | 音频提取 |
+| `tools/extract_avatars.py` | 77 | 立绘提取 |
+| `reports/` | — | `test/klukai-scan.js` 的历史产物，无代码引用（272 KB） |
+
+> `tools/*` 目前**没有任何 JS 代码 require 它们**。`book` 与 `utage` 用的是各自文件里内嵌的 Python 字符串。`tools/` 保留是给手工调用与参考用。
+
+---
+
+## 四、0.7.0 修了什么
+
+### 已解决（旧版「已知问题」五条）
+
+| # | 旧问题 | 现状 |
+|---|---|---|
+| 1 | 根目录 4 个 `tools_*` 与 `tools/` 重复 | ✅ 已删（提交 `c95eb8e`） |
+| 2 | 主程序 93.7 KB 单文件 | ✅ 已拆成 `lib/`，主程序只剩 111 行 |
+| 3 | 播放器与阅读器耦合 | ✅ 前端整体删除（提交 `6afafbf`） |
+| 4 | Python 工具无依赖检查 | ✅ 已加：缺 UnityPy 时给中文提示并 exit 1，不再喷 traceback |
+| 5 | 无测试 | ✅ `test/acceptance.js`，`npm test` |
+
+### 0.7.0 新修的七条
+
+1. **npm 包缺 `lib/` `tools/`**：`files` 字段原来只列 5 个文件，装完包任何命令都会因 `require('./lib/...')` 崩。现在 `npm pack` 出 31 个文件。
+2. **「扁平布局」是假的**：13 处写死 `path.join(data,'Table')`。现在全部走 `lib/tables.js` 的 `resolveTableFile`。
+3. **错误路径退出码全是 0**：现在 `fail()` 统一置 `process.exitCode = 1`。
+4. **`timeline` 硬编码 64 条 gunId 表**：改为读 `GunData.bytes`（68 条）。自机判定从 59 修正为 62。
+5. **`export --readable` 目录不存在直接 ENOENT**：现在自动 `mkdirSync({recursive:true})`。
+6. **`pauseIfWindows` 在非 TTY 环境挂住**：现在判断 `process.stdin.isTTY` 与 `CI` / `NO_PAUSE`。
+7. **`book` / `utage` 喷 Python traceback**：子进程加了 `stdio:['ignore','pipe','ignore']`。
+
+### 已知仍未解决
+
+- **逐句说话人拿不到**（`AvgContentData` 没有 speaker 字段）。见第六节。
+- **活动 / 好感 / 皮肤 / 演练剧情拿不到章节名**（`AvgPlotData.f6` 在这些系列里全空）。见 `ACCEPTANCE.md` 第三节。
+- `lib/commands/export.js` 的 `KNOWN_TITLES` 仍是硬编码两项（`1400101`、`800101`），因为这两段不在 `AvgPlotData` 里，没有别的地方能拿到标题。
+
+---
+
+## 五、剧情段号换算（最容易踩的一处）
+
+在 `lib/plot-segment-map.js`：
+
+| 代号前缀 | 系列 | 段号首位 |
+|---|---|---|
+| M / MA / D / SA / AA | 主线 | 1 |
+| A | 活动 | 2 |
+| P / F | 皮肤 | 3（撞号，返回 ambiguous） |
+| T | 好感 | 5 |
+| E / EA | 演练 | 6 |
+
+换算方式：代号去掉首字母 → 补齐 6 位 → 前缀系列数字。例：`T01001` → `501001`、`M23018` → `123018`、`E17002` → `617002`。
+
+**绝对不能做「1–9 全前缀兜底」。** `T01001` 的数字部分 `01001`，在 101001 / 501001 / 601001 / 701001 / 801001 里对应五段完全不同的剧情。猜前缀会静默取到错的东西。
+
+---
+
+## 六、说话人标注的边界（重要）
+
+`AvgContentData` 与 `Avg3dContentData` 每行**只有三个字段**：
+
+- `f1` = 行 ID（9 位 = 6 位段号 + 3 位序号）
+- `f2` = 男指挥官版文本 ID
+- `f3` = 女指挥官版文本 ID
+
+**没有 speaker 字段。** 逐句说话人只能靠 `AssetBundles_Windows` 里的 Utage `.book` 剧本书，需要 UnityPy。
+
+`lib/plot-line-classify.js` 保留的启发式推断，在 234 行金标准上实测准确率 **49.2%**，接近随机，所以**不做推断**。只做三类 100% 确定的判断：
+
+- 整行在括号里 → 旁白
+- 行首是星号 → 系统提示
+- 其余 → 对话
+
+要真正的逐句说话人，只能走 `book` 命令。
 
 ---
 
 ## 七、如何验证
 
-1. 游戏本体：`E:/GF2Exilium`
-2. Data 目录：`E:/GF2Exilium/GF2 Game/GF2_Exilium_Data/LocalCache/Data`
-   - `Table/` —— 2288 项（LangPackageTable 来源）
-   - `AssetBundles_Windows/` —— 9633 项（Utage 剧本 bundle 来源）
-3. 跑 `node gf2-text-extractor.js story --data <Data目录>` 看输出
-4. 输出默认到 `<Data>/../../gf2_export/`
+### 环境
+
+- 游戏本体：`E:/GF2Exilium`
+- Data 目录：`E:/GF2Exilium/GF2 Game/GF2_Exilium_Data/LocalCache/Data`
+  - `Table/` 2,288 项
+  - `AssetBundles_Windows/` 9,633 项
+- 输出默认到 `<Data>/../../gf2_export/`
+
+### 最小验证
+
+```bash
+node gf2-text-extractor.js story --data "<Data>"     # 期望 71 + 518,230 条
+node gf2-text-extractor.js roles --data "<Data>"     # 期望 68 名
+node gf2-text-extractor.js npc --data "<Data>"       # 期望 102 个
+node gf2-text-extractor.js timeline --data "<Data>"  # 期望 167 名（自机 62 + NPC 105）
+npm test -- --data "<Data>"                          # 期望验收 A 9/9、B 4/4，exit 0
+```
+
+### 0.7.0 实测回归口径
+
+| 命令 | 实测值 |
+|---|---|
+| `story` | Builtin 71 + 全量 518,230 |
+| `roles` | 68 名 |
+| `npc` | 102 个 |
+| `timeline` | 167 名 = 自机 62 + NPC 105 |
+| `export plots`（12 段验收集） | 12/12、784 行、18,351 字 |
+| `test/acceptance.js` | 验收 A 9/9、B 4/4 |
 
 ---
 
 ## 八、Git 状态
 
-- 当前分支：`master`
-- 最新 commit：`b51c394` 之前的版本（2026-08-22）
-- 仓库无未提交改动（刚克隆）
+- 分支：`master`
+- HEAD：`75a16aa`（本地）
+- `origin/master`：`d2f43fa`（v0.6.5）
+- **本地领先上游 13 个提交，从未推送**
+- 维护前回退点：tag `before-maintenance-20261105`、分支 `backup/20261105-before-maintenance`
+
+13 个未推送提交覆盖：模块拆分、删前端、解包表 schema、段号映射、可露凯扫描器、剧本书、剧情行分类器、export 命令、去 E 盘硬依赖。
+
+推送、打 tag、发 npm 都需要仓库所有者明确授权。

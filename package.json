@@ -1,6 +1,6 @@
 {
   "name": "gf2-text-extractor",
-  "version": "0.6.5",
+  "version": "0.7.0",
   "description": "《少女前线2：追放》游戏文本提取器 —— 解包剧情文本、角色档案、NPC 对话与剧情时间线",
   "main": "gf2-text-extractor.js",
   "bin": {
@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node gf2-text-extractor.js",
+    "test": "node test/acceptance.js",
     "build:sea": "node scripts/build-sea.js"
   },
   "engines": {
@@ -26,6 +27,9 @@
   "license": "MIT",
   "files": [
     "gf2-text-extractor.js",
+    "lib/",
+    "tools/",
+    "scripts/",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
